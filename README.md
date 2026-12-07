@@ -48,7 +48,14 @@ You can still compile directly with the Windows fbc: `fbc hello_llama.bas -p ..\
 - `inc/llama.bi` — top-level header (includes `inc/ggml/*.bi`).
 - `inc/ggml/*.bi` — ggml headers.
 - `inc/stdbool.bi` — `bool` shim (`type bool as boolean`).
+- `inc/llama_fb.bi` — high-level wrapper header (`#inclib "llama_fb"`).
+- `src/llama_fb.bas` — high-level wrapper implementation.
+- `lib/` — built wrapper library output (`libllama_fb.a`).
+- `Makefile` — builds the wrapper library.
+- `build_lib.bat` — Windows build script for the wrapper library (untested).
 - `examples/` — small demo programs, including `hello_llama.bas`.
+
+`llama_fb` is a small FreeBASIC wrapper over the raw llama.cpp bindings: it owns model/context/chat/embedder setup, sampler presets, session save/load, and a minimal tool-call loop behind a simple object API. `examples/hello_llama.bas` is the worked example; the raw no-wrapper version is `examples/hello_llama_raw.bas`.
 
 **Example guides:** see [docs/INDEX.md](docs/INDEX.md) for per-example walkthroughs.
 

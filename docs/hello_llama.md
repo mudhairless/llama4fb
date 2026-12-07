@@ -1,6 +1,7 @@
 # hello_llama — the floor
 
 Status: exists (examples/hello_llama.bas).
+The raw, no-wrapper version is preserved as `examples/hello_llama_raw.bas`; the shipped `examples/hello_llama.bas` now uses the `llama_fb` wrapper.
 
 ## What it showcases
 The smallest complete path from "I have the translated headers" to "the

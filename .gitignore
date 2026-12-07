@@ -1,4 +1,5 @@
 # Build artifacts
+lib/
 examples/rpg_village
 examples/animal_tank
 examples/hello_llama

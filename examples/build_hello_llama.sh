@@ -48,9 +48,19 @@ if [ -f "$BUILD/libggml-vulkan.so" ]; then
     EXTRALIBS="$EXTRALIBS -l ggml-vulkan"
 fi
 
+# Build wrapper library if missing
+WRAPPER_LIB="$PROJECT_DIR/lib/libllama_fb.a"
+if [ ! -f "$WRAPPER_LIB" ]; then
+    echo "Building llama_fb wrapper..."
+    (cd "$PROJECT_DIR" && make)
+fi
+
+echo "fbc -i \"$INC_DIR\" \"$SCRIPT_DIR/hello_llama.bas\" -p \"$BUILD\" -p \"$PROJECT_DIR/lib\" -p \"$PROJECT_DIR/vendor/fbejson/lib\" -l llama -l ggml -l ggml-base -l ggml-cpu $EXTRALIBS -x \"$SCRIPT_DIR/hello_llama\""
 fbc -i "$INC_DIR" \
     "$SCRIPT_DIR/hello_llama.bas" \
     -p "$BUILD" \
+    -p "$PROJECT_DIR/lib" \
+    -p "$PROJECT_DIR/vendor/fbejson/lib" \
     -l llama -l ggml -l ggml-base -l ggml-cpu $EXTRALIBS \
     -x "$SCRIPT_DIR/hello_llama"
 echo "Build exit: $?"

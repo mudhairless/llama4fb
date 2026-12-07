@@ -1,0 +1,1649 @@
+#include once "llama_fb.bi"
+#include once "crt.bi"
+#include once "json.bi"
+
+'' C-compatible context params (FB enums are 64-bit; C enums are 32-bit, so use Long).
+'' Same workaround as ask_the_codex.bas for the raon fork.
+type lfb_ctx_params
+    n_ctx as ulong
+    n_batch as ulong
+    n_ubatch as ulong
+    n_ubatch_auto_mib as ulong
+    n_seq_max as ulong
+    n_rs_seq as ulong
+    n_outputs_max as ulong
+    n_outputs_max_per_seq as ulong
+    n_threads as long
+    n_threads_batch as long
+    ctx_type as long
+    rope_scaling_type as long
+    pooling_type as long
+    attention_type as long
+    flash_attn_type as long
+    rope_freq_base as single
+    rope_freq_scale as single
+    yarn_ext_factor as single
+    yarn_attn_factor as single
+    yarn_beta_fast as single
+    yarn_beta_slow as single
+    yarn_orig_ctx as ulong
+    defrag_thold as single
+    cb_eval as any ptr
+    cb_eval_user_data as any ptr
+    type_k as long
+    type_v as long
+    moe_cache_size as uinteger
+    abort_callback as any ptr
+    abort_callback_data as any ptr
+    embeddings as boolean
+    offload_kqv as boolean
+    no_perf as boolean
+    op_offload as boolean
+    swa_full as boolean
+    kv_unified as boolean
+    samplers as any ptr
+    n_samplers as uinteger
+    ctx_other as any ptr
+end type
+
+
+namespace llama_fb
+
+'' ------------------------------------------------------------
+'' Internal helpers
+'' ------------------------------------------------------------
+
+private function dup_cstr(byref s as const string) as zstring ptr
+    dim p as zstring ptr = callocate(len(s) + 1)
+    if p = 0 then return 0
+    if len(s) > 0 then memcpy(p, strptr(s), len(s))
+    p[len(s)] = 0
+    return p
+end function
+
+private sub set_err(byref dst as string, byref msg as const string)
+    dst = msg
+end sub
+
+private function is_ascii_allowed(byval c as integer) as boolean
+    if c = 10 or c = 13 or c = 9 then return true
+    if c >= 32 and c <= 126 then return true
+    return false
+end function
+
+private function filter_ascii(byref src as const string) as string
+    dim out as string = ""
+    for i as integer = 1 to len(src)
+        dim c as integer = asc(mid(src, i, 1))
+        if is_ascii_allowed(c) then
+            out += chr(c)
+        elseif c = 9 then
+            out += " "
+        end if
+    next
+    return out
+end function
+
+'' ensure default raon model exists (download if missing)
+private function ensure_raon_model(byref outPath as string, byref errMsg as string) as boolean
+    dim modelPath as string = "models/raon-1-nano-Q4_K_M.gguf"
+    if dir("models") = "" then mkdir "models"
+    if dir(modelPath) = "" then
+        dim cmd as string = "curl -L -o " + modelPath + " https://huggingface.co/KRAFTON/Raon-1-nano-gguf/resolve/main/raon-1-nano-Q4_K_M.gguf"
+        shell cmd
+        if dir(modelPath) = "" then
+            errMsg = "Default model download failed: " + modelPath
+            return false
+        end if
+    end if
+    outPath = modelPath
+    return true
+end function
+
+'' ------------------------------------------------------------
+'' Sampler presets
+'' ------------------------------------------------------------
+
+public function customSettings() as SamplerSettings
+    dim s as SamplerSettings
+    s.topK = 40
+    s.topP = 0.9
+    s.topPMinKeep = 1
+    s.temp = 0.7
+    s.penaltyLastN = 64
+    s.penaltyRepeat = 1.0
+    s.penaltyFreq = 0.0
+    s.penaltyPresent = 0.0
+    s.seedMode = SEED_VARYING
+    s.seed = LLAMA_DEFAULT_SEED
+    s.grammarStr = 0
+    s.grammarRoot = 0
+    return s
+end function
+
+public function cardGeneral() as SamplerSettings
+    dim s as SamplerSettings = customSettings()
+    s.topK = 40
+    s.topP = 0.9
+    s.topPMinKeep = 1
+    s.temp = 0.7
+    s.penaltyLastN = 64
+    s.penaltyRepeat = 1.1
+    s.penaltyFreq = 0.0
+    s.penaltyPresent = 0.0
+    s.seedMode = SEED_VARYING
+    s.seed = LLAMA_DEFAULT_SEED
+    return s
+end function
+
+public function cardAgentic() as SamplerSettings
+    dim s as SamplerSettings = customSettings()
+    s.topK = 40
+    s.topP = 0.9
+    s.topPMinKeep = 1
+    s.temp = 0.2
+    s.penaltyLastN = 64
+    s.penaltyRepeat = 1.0
+    s.penaltyFreq = 0.0
+    s.penaltyPresent = 0.0
+    s.seedMode = SEED_VARYING
+    s.seed = LLAMA_DEFAULT_SEED
+    return s
+end function
+
+public function villageProse() as SamplerSettings
+    dim s as SamplerSettings = customSettings()
+    s.topK = 40
+    s.topP = 0.9
+    s.topPMinKeep = 1
+    s.temp = 0.8
+    s.penaltyLastN = 64
+    s.penaltyRepeat = 1.15
+    s.penaltyFreq = 0.0
+    s.penaltyPresent = 0.0
+    s.seedMode = SEED_VARYING
+    s.seed = LLAMA_DEFAULT_SEED
+    return s
+end function
+
+private function build_sampler_chain(byval vocab as const llama_vocab ptr, byref settings as SamplerSettings) as llama_sampler ptr
+    dim sparams as llama_sampler_chain_params = llama_sampler_chain_default_params()
+    dim smp as llama_sampler ptr = llama_sampler_chain_init(sparams)
+    if smp = 0 then return 0
+
+    '' Grammar first (if provided).
+    if settings.grammarStr <> 0 then
+        if len(*settings.grammarStr) > 0 then
+            dim root as zstring ptr = settings.grammarRoot
+            dim rootDef as zstring * 8
+            rootDef = "root"
+            if root = 0 then root = @rootDef
+            if len(*root) = 0 then root = @rootDef
+            dim gs as llama_sampler ptr = llama_sampler_init_grammar(vocab, settings.grammarStr, root)
+            if gs <> 0 then
+                llama_sampler_chain_add(smp, gs)
+            end if
+        end if
+    end if
+
+    '' Penalties: fork signature takes (n_vocab, penalty_last_n, penalty_repeat, penalty_freq, penalty_present).
+    dim nVocab as long = llama_vocab_n_tokens(vocab)
+    llama_sampler_chain_add(smp, llama_sampler_init_penalties(nVocab, settings.penaltyLastN, settings.penaltyRepeat, settings.penaltyFreq, settings.penaltyPresent))
+
+    llama_sampler_chain_add(smp, llama_sampler_init_top_k(settings.topK))
+    llama_sampler_chain_add(smp, llama_sampler_init_top_p(settings.topP, culng(settings.topPMinKeep)))
+    llama_sampler_chain_add(smp, llama_sampler_init_temp(settings.temp))
+
+    dim useSeed as ulong = settings.seed
+    if settings.seedMode = SEED_VARYING then
+        useSeed = LLAMA_DEFAULT_SEED
+    end if
+    llama_sampler_chain_add(smp, llama_sampler_init_dist(useSeed))
+
+    return smp
+end function
+
+'' ------------------------------------------------------------
+'' LlamaModel
+'' ------------------------------------------------------------
+
+public constructor LlamaModel()
+    _model = 0
+    _vocab = 0
+    _err = ""
+    _owns = false
+end constructor
+
+public destructor LlamaModel()
+    if _model <> 0 then
+        llama_model_free(_model)
+        _model = 0
+    end if
+    _vocab = 0
+    _owns = false
+end destructor
+
+public function LlamaModel.load(byref path as const string, byval nGpuLayers as long = -1) as boolean
+    if _model <> 0 then
+        llama_model_free(_model)
+        _model = 0
+        _vocab = 0
+    end if
+    dim mparams as llama_model_params = llama_model_default_params()
+    mparams.n_gpu_layers = nGpuLayers
+    _model = llama_model_load_from_file(strptr(path), mparams)
+    if _model = 0 then
+        _err = "Failed to load model: " + path
+        return false
+    end if
+    _vocab = llama_model_get_vocab(_model)
+    _owns = true
+    _err = ""
+    return true
+end function
+
+public function LlamaModel.loadDefault(byval nGpuLayers as long = -1) as boolean
+    dim modelPath as string = ""
+    dim errMsg as string = ""
+    if ensure_raon_model(modelPath, errMsg) = false then
+        _err = errMsg
+        return false
+    end if
+    return this.load(modelPath, nGpuLayers)
+end function
+
+public function LlamaModel.lastError() as string
+    return _err
+end function
+
+public property LlamaModel.handle() as llama_model ptr
+    return _model
+end property
+
+public property LlamaModel.vocab() as const llama_vocab ptr
+    return _vocab
+end property
+
+public property LlamaModel.embeddingSize() as long
+    if _model = 0 then return 0
+    return llama_model_n_embd(_model)
+end property
+
+public function LlamaModel.createContext(byval nCtx as long = 2048, byval nBatch as long = 512) as LlamaContext ptr
+    dim c as LlamaContext ptr = new LlamaContext()
+    if c = 0 then
+        _err = "Out of memory creating context"
+        return 0
+    end if
+    if c->init(this, nCtx, nBatch) = false then
+        _err = c->lastError()
+        delete c
+        return 0
+    end if
+    return c
+end function
+
+'' ------------------------------------------------------------
+'' LlamaContext
+'' ------------------------------------------------------------
+
+public constructor LlamaContext()
+    _ctx = 0
+    _model = 0
+    _vocab = 0
+    _err = ""
+    _tokensUsed = 0
+    _nCtx = 2048
+    _nBatch = 512
+end constructor
+
+public destructor LlamaContext()
+    if _ctx <> 0 then
+        llama_free(_ctx)
+        _ctx = 0
+    end if
+    _model = 0
+    _vocab = 0
+end destructor
+
+public function LlamaContext.init(byref m as LlamaModel, byval nCtx as long = 2048, byval nBatch as long = 512) as boolean
+    if _ctx <> 0 then
+        llama_free(_ctx)
+        _ctx = 0
+    end if
+    _model = m.handle
+    _vocab = m.vocab
+    if _model = 0 then
+        _err = "Model is not loaded"
+        return false
+    end if
+    dim cparams as llama_context_params = llama_context_default_params()
+    cparams.n_ctx = culng(nCtx)
+    cparams.n_batch = culng(nBatch)
+    _ctx = llama_init_from_model(_model, cparams)
+    if _ctx = 0 then
+        _err = "Failed to create llama_context"
+        return false
+    end if
+    _nCtx = nCtx
+    _nBatch = nBatch
+    _tokensUsed = 0
+    _err = ""
+    return true
+end function
+
+public function LlamaContext.lastError() as string
+    return _err
+end function
+
+public function LlamaContext.tokensUsed() as long
+    return _tokensUsed
+end function
+
+public property LlamaContext.handle() as llama_context ptr
+    return _ctx
+end property
+
+public property LlamaContext.model() as llama_model ptr
+    return _model
+end property
+
+public property LlamaContext.vocab() as const llama_vocab ptr
+    return _vocab
+end property
+
+private function LlamaContext.decodePrompt(byval toks as llama_token ptr, byval nTok as long) as boolean
+    if nTok <= 0 then return true
+    dim batch as llama_batch = llama_batch_init(nTok, 0, 1)
+    dim tokArr as llama_token ptr = batch.token
+    dim posArr as llama_pos ptr = batch.pos
+    dim nseqArr as long ptr = batch.n_seq_id
+    dim seqArr as llama_seq_id ptr ptr = batch.seq_id
+    dim logArr as byte ptr = batch.logits
+    for i as integer = 0 to nTok - 1
+        tokArr[i] = toks[i]
+        if posArr <> 0 then posArr[i] = i
+        nseqArr[i] = 1
+        if seqArr <> 0 then
+            dim s as llama_seq_id ptr = seqArr[i]
+            if s <> 0 then *s = 0
+        end if
+        logArr[i] = 0
+    next
+    logArr[nTok - 1] = 1
+    batch.n_tokens = nTok
+    dim rc as long = llama_decode(_ctx, batch)
+    llama_batch_free(batch)
+    if rc <> 0 then
+        _err = "llama_decode failed for prompt (rc=" + str(rc) + ")"
+        return false
+    end if
+    return true
+end function
+
+public function LlamaContext.ask(byref systemPrompt as const string, byref userPrompt as const string, byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false) as string
+    return this.askStream(systemPrompt, userPrompt, settings, maxTokens, asciiOnly, 0, 0)
+end function
+
+public function LlamaContext.askStream(byref systemPrompt as const string, byref userPrompt as const string, byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0) as string
+    if _ctx = 0 orelse _model = 0 orelse _vocab = 0 then
+        _err = "Context is not initialized"
+        return ""
+    end if
+
+    llama_memory_clear(llama_get_memory(_ctx), true)
+
+    dim prompt as string
+    prompt = "<|im_start|>system" + chr(10) + systemPrompt + chr(10) + "<|im_end|>" + chr(10)
+    prompt += "<|im_start|>user" + chr(10) + userPrompt + chr(10) + "<|im_end|>" + chr(10)
+    prompt += "<|im_start|>assistant" + chr(10) + "<think></think>" + chr(10) + chr(10)
+
+    dim maxT as long = len(prompt) + 256
+    if maxT < 4096 then maxT = 4096
+    dim toks as llama_token ptr = callocate(maxT * sizeof(llama_token))
+    if toks = 0 then
+        _err = "Out of memory allocating tokens"
+        return ""
+    end if
+    dim nTok as long = llama_tokenize(_vocab, strptr(prompt), len(prompt), toks, maxT, true, true)
+    if nTok < 0 then
+        dim need as long = -nTok
+        deallocate(toks)
+        toks = callocate(need * sizeof(llama_token))
+        if toks = 0 then
+            _err = "Out of memory allocating tokens"
+            return ""
+        end if
+        nTok = llama_tokenize(_vocab, strptr(prompt), len(prompt), toks, need, true, true)
+        if nTok < 0 then
+            deallocate(toks)
+            _err = "Tokenization failed"
+            return ""
+        end if
+    end if
+
+    if this.decodePrompt(toks, nTok) = false then
+        deallocate(toks)
+        return ""
+    end if
+    deallocate(toks)
+
+    dim smp as llama_sampler ptr = build_sampler_chain(_vocab, settings)
+    if smp = 0 then
+        _err = "Failed to create sampler chain"
+        return ""
+    end if
+
+    dim result as string = ""
+    dim nCur as long = nTok
+    dim nGen as long = 0
+    _tokensUsed = nTok
+
+    while nGen < maxTokens
+        dim tok as llama_token = llama_sampler_sample(smp, _ctx, -1)
+        llama_sampler_accept(smp, tok)
+        if llama_token_is_eog(_vocab, tok) then exit while
+
+        dim pbuf as zstring ptr = callocate(512)
+        if pbuf = 0 then exit while
+        dim plen as long = llama_token_to_piece(_vocab, tok, pbuf, 512, 0, true)
+        if plen > 0 then
+            dim piece as string = left(*pbuf, plen)
+            if asciiOnly then piece = filter_ascii(piece)
+            result += piece
+            if onToken <> 0 then onToken(strptr(piece), userData)
+        end if
+        deallocate(pbuf)
+
+        dim b2 as llama_batch = llama_batch_init(1, 0, 1)
+        dim t2 as llama_token ptr = b2.token
+        dim p2 as llama_pos ptr = b2.pos
+        dim n2 as long ptr = b2.n_seq_id
+        dim s2 as llama_seq_id ptr ptr = b2.seq_id
+        dim l2 as byte ptr = b2.logits
+        t2[0] = tok
+        if p2 <> 0 then p2[0] = nCur
+        n2[0] = 1
+        if s2 <> 0 then
+            dim ss as llama_seq_id ptr = s2[0]
+            if ss <> 0 then *ss = 0
+        end if
+        l2[0] = 1
+        b2.n_tokens = 1
+        dim rc2 as long = llama_decode(_ctx, b2)
+        llama_batch_free(b2)
+        if rc2 <> 0 then
+            _err = "llama_decode failed during generation (rc=" + str(rc2) + ")"
+            llama_sampler_free(smp)
+            _tokensUsed = nCur + 1
+            return result
+        end if
+
+        nCur += 1
+        nGen += 1
+    wend
+
+    _tokensUsed = nCur
+    llama_sampler_free(smp)
+    _err = ""
+    return result
+end function
+
+public function createContext(byref model as LlamaModel, byval nCtx as long = 2048, byval nBatch as long = 512) as LlamaContext ptr
+    return model.createContext(nCtx, nBatch)
+end function
+
+'' ------------------------------------------------------------
+'' LlamaChat
+'' ------------------------------------------------------------
+
+public constructor LlamaChat()
+    _ctx = 0
+    _model = 0
+    _vocab = 0
+    _err = ""
+    _system = ""
+    _status = CHAT_OK
+    _nCtx = 8192
+    _nBatch = 512
+    _reserve = 256
+    _nPast = 0
+    _decodedMsgCount = 0
+    _sessionTokens = 0
+    _roles = 0
+    _contents = 0
+    _msgCount = 0
+    _msgCap = 0
+    _allToks = 0
+    _nAllTok = 0
+    _allTokCap = 0
+end constructor
+
+public destructor LlamaChat()
+    if _ctx <> 0 then
+        llama_free(_ctx)
+        _ctx = 0
+    end if
+    if _roles <> 0 then
+        delete[] _roles
+        _roles = 0
+    end if
+    if _contents <> 0 then
+        delete[] _contents
+        _contents = 0
+    end if
+    if _allToks <> 0 then
+        deallocate(_allToks)
+        _allToks = 0
+    end if
+    _msgCount = 0
+    _msgCap = 0
+    _nAllTok = 0
+    _allTokCap = 0
+end destructor
+
+private sub LlamaChat.ensureMsgCap(byval need as long)
+    if need <= _msgCap then return
+    dim newCap as long = _msgCap
+    if newCap < 16 then newCap = 16
+    while newCap < need
+        newCap *= 2
+    wend
+    dim nr as string ptr = new string[newCap]
+    dim nc as string ptr = new string[newCap]
+    for i as long = 0 to _msgCount - 1
+        nr[i] = _roles[i]
+        nc[i] = _contents[i]
+    next
+    if _roles <> 0 then delete[] _roles
+    if _contents <> 0 then delete[] _contents
+    _roles = nr
+    _contents = nc
+    _msgCap = newCap
+end sub
+
+private sub LlamaChat.ensureTokCap(byval need as long)
+    if need <= _allTokCap then return
+    dim newCap as long = _allTokCap
+    if newCap < 1024 then newCap = 1024
+    while newCap < need
+        newCap *= 2
+    wend
+    dim nt as llama_token ptr = reallocate(_allToks, newCap * sizeof(llama_token))
+    if nt = 0 then return
+    _allToks = nt
+    _allTokCap = newCap
+end sub
+
+public function LlamaChat.init(byref m as LlamaModel, byref systemPrompt as const string, byval ctxSize as long = 8192, byval nBatch as long = 512, byval reserveTokens as long = 256) as boolean
+    if _ctx <> 0 then
+        llama_free(_ctx)
+        _ctx = 0
+    end if
+    _model = m.handle
+    _vocab = m.vocab
+    if _model = 0 then
+        _err = "Model is not loaded"
+        _status = CHAT_FAILED
+        return false
+    end if
+    dim cparams as llama_context_params = llama_context_default_params()
+    cparams.n_ctx = culng(ctxSize)
+    cparams.n_batch = culng(nBatch)
+    _ctx = llama_init_from_model(_model, cparams)
+    if _ctx = 0 then
+        _err = "Failed to create chat context"
+        _status = CHAT_FAILED
+        return false
+    end if
+    _system = systemPrompt
+    _nCtx = ctxSize
+    _nBatch = nBatch
+    _reserve = reserveTokens
+    _nPast = 0
+    _nAllTok = 0
+    _sessionTokens = 0
+    _msgCount = 0
+    _decodedMsgCount = 0
+    _status = CHAT_OK
+    _err = ""
+
+    '' Seed transcript with system message (not decoded until first say).
+    this.ensureMsgCap(1)
+    _roles[0] = "system"
+    _contents[0] = _system
+    _msgCount = 1
+    _decodedMsgCount = 0
+    return true
+end function
+
+public function LlamaChat.status() as ChatStatus
+    return _status
+end function
+
+public function LlamaChat.lastError() as string
+    return _err
+end function
+
+public function LlamaChat.tokensUsed() as long
+    return _nPast
+end function
+
+public function LlamaChat.tokensFree() as long
+    dim freeTok as long = _nCtx - _nPast
+    if freeTok < 0 then freeTok = 0
+    return freeTok
+end function
+
+public function LlamaChat.reserve() as long
+    return _reserve
+end function
+
+public property LlamaChat.handle() as llama_context ptr
+    return _ctx
+end property
+
+public property LlamaChat.model() as llama_model ptr
+    return _model
+end property
+
+public property LlamaChat.vocab() as const llama_vocab ptr
+    return _vocab
+end property
+
+public function LlamaChat.messageCount() as long
+    return _msgCount
+end function
+
+public function LlamaChat.messageRole(byval index as long) as string
+    if index < 0 orelse index >= _msgCount then return ""
+    return _roles[index]
+end function
+
+public function LlamaChat.messageContent(byval index as long) as string
+    if index < 0 orelse index >= _msgCount then return ""
+    return _contents[index]
+end function
+
+public function LlamaChat.appendMessage(byref role as const string, byref content as const string) as boolean
+    this.ensureMsgCap(_msgCount + 1)
+    _roles[_msgCount] = role
+    _contents[_msgCount] = content
+    _msgCount += 1
+    return true
+end function
+
+private function LlamaChat.tokenizeText(byref text as const string, byval addSpecial as boolean, byref outCount as long) as llama_token ptr
+    outCount = 0
+    dim maxT as long = len(text) + 64
+    if maxT < 256 then maxT = 256
+    dim toks as llama_token ptr = callocate(maxT * sizeof(llama_token))
+    if toks = 0 then return 0
+    dim nTok as long = llama_tokenize(_vocab, strptr(text), len(text), toks, maxT, addSpecial, true)
+    if nTok < 0 then
+        dim need as long = -nTok
+        deallocate(toks)
+        toks = callocate(need * sizeof(llama_token))
+        if toks = 0 then return 0
+        nTok = llama_tokenize(_vocab, strptr(text), len(text), toks, need, addSpecial, true)
+        if nTok < 0 then
+            deallocate(toks)
+            return 0
+        end if
+    end if
+    outCount = nTok
+    return toks
+end function
+
+private function LlamaChat.decodeTokens(byval toks as llama_token ptr, byval nTok as long, byval startPos as long) as boolean
+    if nTok <= 0 then return true
+    '' Decode in chunks of _nBatch.
+    dim off as long = 0
+    while off < nTok
+        dim chunk as long = nTok - off
+        if chunk > _nBatch then chunk = _nBatch
+        dim batch as llama_batch = llama_batch_init(chunk, 0, 1)
+        dim tokArr as llama_token ptr = batch.token
+        dim posArr as llama_pos ptr = batch.pos
+        dim nseqArr as long ptr = batch.n_seq_id
+        dim seqArr as llama_seq_id ptr ptr = batch.seq_id
+        dim logArr as byte ptr = batch.logits
+        for i as long = 0 to chunk - 1
+            tokArr[i] = toks[off + i]
+            if posArr <> 0 then posArr[i] = startPos + off + i
+            nseqArr[i] = 1
+            if seqArr <> 0 then
+                dim s as llama_seq_id ptr = seqArr[i]
+                if s <> 0 then *s = 0
+            end if
+            logArr[i] = 0
+        next
+        '' We only need logits on the very last token of the whole prompt.
+        if (off + chunk) = nTok then
+            logArr[chunk - 1] = 1
+        end if
+        batch.n_tokens = chunk
+        dim rc as long = llama_decode(_ctx, batch)
+        llama_batch_free(batch)
+        if rc <> 0 then
+            _err = "llama_decode failed in chat (rc=" + str(rc) + ")"
+            return false
+        end if
+        off += chunk
+    wend
+    return true
+end function
+
+private function LlamaChat.generate(byref settings as SamplerSettings, byval maxTokens as long, byval asciiOnly as boolean, byval onToken as TokenCallback, byval userData as any ptr, byref outText as string) as boolean
+    outText = ""
+    dim smp as llama_sampler ptr = build_sampler_chain(_vocab, settings)
+    if smp = 0 then
+        _err = "Failed to create sampler chain"
+        return false
+    end if
+
+    dim nCur as long = _nPast
+    dim nGen as long = 0
+    while nGen < maxTokens
+        dim tok as llama_token = llama_sampler_sample(smp, _ctx, -1)
+        llama_sampler_accept(smp, tok)
+        if llama_token_is_eog(_vocab, tok) then
+            '' Store EOG in token history? not necessary; session save stores tokens we pass.
+            exit while
+        end if
+
+        '' append token to history
+        this.ensureTokCap(_nAllTok + 1)
+        _allToks[_nAllTok] = tok
+        _nAllTok += 1
+
+        dim pbuf as zstring ptr = callocate(512)
+        if pbuf = 0 then exit while
+        dim plen as long = llama_token_to_piece(_vocab, tok, pbuf, 512, 0, true)
+        if plen > 0 then
+            dim piece as string = left(*pbuf, plen)
+            if asciiOnly then piece = filter_ascii(piece)
+            outText += piece
+            if onToken <> 0 then onToken(strptr(piece), userData)
+        end if
+        deallocate(pbuf)
+
+        dim b2 as llama_batch = llama_batch_init(1, 0, 1)
+        dim t2 as llama_token ptr = b2.token
+        dim p2 as llama_pos ptr = b2.pos
+        dim n2 as long ptr = b2.n_seq_id
+        dim s2 as llama_seq_id ptr ptr = b2.seq_id
+        dim l2 as byte ptr = b2.logits
+        t2[0] = tok
+        if p2 <> 0 then p2[0] = nCur
+        n2[0] = 1
+        if s2 <> 0 then
+            dim ss as llama_seq_id ptr = s2[0]
+            if ss <> 0 then *ss = 0
+        end if
+        l2[0] = 1
+        b2.n_tokens = 1
+        dim rc2 as long = llama_decode(_ctx, b2)
+        llama_batch_free(b2)
+        if rc2 <> 0 then
+            _err = "llama_decode failed during chat generation (rc=" + str(rc2) + ")"
+            llama_sampler_free(smp)
+            _nPast = nCur + 1
+            return false
+        end if
+        nCur += 1
+        nGen += 1
+    wend
+
+    _nPast = nCur
+    llama_sampler_free(smp)
+    return true
+end function
+
+private function format_chat_msg(byref role as const string, byref content as const string) as string
+    return "<|im_start|>" + role + chr(10) + content + chr(10) + "<|im_end|>" + chr(10)
+end function
+
+private function format_assistant_prefill() as string
+    return "<|im_start|>assistant" + chr(10) + "<think></think>" + chr(10) + chr(10)
+end function
+
+public function LlamaChat.say(byref userText as const string, byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false) as string
+    return this.sayStream(userText, settings, maxTokens, asciiOnly, 0, 0)
+end function
+
+public function LlamaChat.sayStream(byref userText as const string, byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0) as string
+    if _ctx = 0 orelse _model = 0 orelse _vocab = 0 then
+        _err = "Chat is not initialized"
+        _status = CHAT_FAILED
+        return ""
+    end if
+
+    '' Append the user message to transcript.
+    this.appendMessage("user", userText)
+
+    return this.generateAssistantReply(settings, maxTokens, asciiOnly, onToken, userData)
+end function
+
+public function LlamaChat.generateAssistantReply(byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0) as string
+    if _ctx = 0 orelse _model = 0 orelse _vocab = 0 then
+        _err = "Chat is not initialized"
+        _status = CHAT_FAILED
+        return ""
+    end if
+
+    '' Build delta text from undecoded messages.
+    dim delta as string = ""
+    if _nPast = 0 then
+        '' Include system message (index 0) if present and undecoded.
+        dim startIdx as long = _decodedMsgCount
+        if startIdx = 0 and _msgCount > 0 then
+            '' emit system first
+            delta += format_chat_msg(_roles[0], _contents[0])
+            startIdx = 1
+        end if
+        for i as long = startIdx to _msgCount - 1
+            if _roles[i] <> "assistant" then
+                delta += format_chat_msg(_roles[i], _contents[i])
+            end if
+        next
+        delta += format_assistant_prefill()
+    else
+        '' Close previous assistant turn, then emit undecoded messages.
+        delta += "<|im_end|>" + chr(10)
+        for i as long = _decodedMsgCount to _msgCount - 1
+            if _roles[i] <> "assistant" then
+                delta += format_chat_msg(_roles[i], _contents[i])
+            end if
+        next
+        delta += format_assistant_prefill()
+    end if
+
+    dim nDelta as long = 0
+    dim deltaToks as llama_token ptr = this.tokenizeText(delta, (_nPast = 0), nDelta)
+    if deltaToks = 0 then
+        _err = "Tokenization failed for chat delta"
+        _status = CHAT_FAILED
+        return ""
+    end if
+
+    '' Budget check: prompt delta + reserve must fit.
+    dim need as long = nDelta + _reserve
+    if need > (_nCtx - _nPast) then
+        deallocate(deltaToks)
+        _err = "Chat context budget exhausted"
+        _status = CHAT_FULL
+        '' Roll back the undecoded user message? No - keep transcript honest; caller sees CHAT_FULL.
+        return ""
+    end if
+
+    '' Decode delta.
+    if this.decodeTokens(deltaToks, nDelta, _nPast) = false then
+        deallocate(deltaToks)
+        _status = CHAT_FAILED
+        return ""
+    end if
+
+    '' Append delta tokens to history.
+    this.ensureTokCap(_nAllTok + nDelta)
+    for i as long = 0 to nDelta - 1
+        _allToks[_nAllTok + i] = deltaToks[i]
+    next
+    _nAllTok += nDelta
+    _nPast += nDelta
+    _decodedMsgCount = _msgCount
+
+    deallocate(deltaToks)
+
+    '' Generate.
+    dim reply as string = ""
+    if this.generate(settings, maxTokens, asciiOnly, onToken, userData, reply) = false then
+        if _err = "" then _err = "Generation failed"
+        _status = CHAT_FAILED
+        return reply
+    end if
+
+    '' Append assistant reply to transcript.
+    this.appendMessage("assistant", reply)
+    _decodedMsgCount = _msgCount
+    _status = CHAT_OK
+    _err = ""
+    return reply
+end function
+
+public function LlamaChat.saveSession(byref path as const string) as boolean
+    if _ctx = 0 then
+        _err = "Chat is not initialized"
+        return false
+    end if
+    dim ok as bool = llama_state_save_file(_ctx, strptr(path), _allToks, culng(_nAllTok))
+    if ok = 0 then
+        _err = "Failed to save session: " + path
+        return false
+    end if
+    _sessionTokens = _nAllTok
+    _err = ""
+    return true
+end function
+
+public function LlamaChat.loadSession(byref path as const string) as boolean
+    if _ctx = 0 then
+        _err = "Chat is not initialized"
+        return false
+    end if
+    dim cap as uinteger = culng(_nCtx)
+    if cap < 1024 then cap = 1024
+    dim toks as llama_token ptr = callocate(cap * sizeof(llama_token))
+    if toks = 0 then
+        _err = "Out of memory loading session"
+        return false
+    end if
+    dim nCount as uinteger = 0
+    dim ok as bool = llama_state_load_file(_ctx, strptr(path), toks, cap, @nCount)
+    if ok = 0 then
+        deallocate(toks)
+        _err = "Failed to load session: " + path
+        return false
+    end if
+
+    '' Restore token history.
+    this.ensureTokCap(clng(nCount))
+    for i as uinteger = 0 to nCount - 1
+        _allToks[i] = toks[i]
+    next
+    _nAllTok = clng(nCount)
+    _nPast = clng(nCount)
+    _sessionTokens = clng(nCount)
+    _decodedMsgCount = _msgCount  '' assume transcript matches what was saved
+    _status = CHAT_OK
+    _err = ""
+    deallocate(toks)
+    return true
+end function
+
+public function LlamaChat.lastSessionTokenCount() as long
+    return _sessionTokens
+end function
+
+'' ------------------------------------------------------------
+'' LlamaEmbedder
+'' ------------------------------------------------------------
+
+public constructor LlamaEmbedder()
+    _model = 0
+    _ctx = 0
+    _vocab = 0
+    _err = ""
+    _nEmbd = 0
+    _profile = EMBED_QWEN3
+    _poolingType = LLAMA_POOLING_TYPE_LAST
+    _nCtx = 1024
+    _addSpecial = false
+    _appendEos = true
+    _docPrefix = ""
+    _queryPrefix = ""
+end constructor
+
+public destructor LlamaEmbedder()
+    if _ctx <> 0 then
+        llama_free(_ctx)
+        _ctx = 0
+    end if
+    if _model <> 0 then
+        llama_model_free(_model)
+        _model = 0
+    end if
+    _vocab = 0
+end destructor
+
+private sub apply_embed_profile(byref profile as EmbedProfileKind, byref pooling as long, byref nCtx as long, byref addSpecial as boolean, byref appendEos as boolean, byref docPrefix as string, byref queryPrefix as string)
+    if profile = EMBED_QWEN3 then
+        pooling = LLAMA_POOLING_TYPE_LAST
+        nCtx = 1024
+        addSpecial = false
+        appendEos = true
+        docPrefix = ""
+        queryPrefix = "Instruct: Given a game lore question, retrieve relevant codex entries that answer the question" + chr(10) + "Query: "
+    else
+        pooling = LLAMA_POOLING_TYPE_MEAN
+        nCtx = 1024
+        addSpecial = true
+        appendEos = false
+        docPrefix = "search_document: "
+        queryPrefix = "search_query: "
+    end if
+end sub
+
+public function LlamaEmbedder.load(byref path as const string, byval profileKind as EmbedProfileKind, byval nGpuLayers as long = -1) as boolean
+    if _ctx <> 0 then
+        llama_free(_ctx)
+        _ctx = 0
+    end if
+    if _model <> 0 then
+        llama_model_free(_model)
+        _model = 0
+    end if
+
+    _profile = profileKind
+    apply_embed_profile(profileKind, _poolingType, _nCtx, _addSpecial, _appendEos, _docPrefix, _queryPrefix)
+
+    dim mparams as llama_model_params = llama_model_default_params()
+    mparams.n_gpu_layers = nGpuLayers
+    _model = llama_model_load_from_file(strptr(path), mparams)
+    if _model = 0 then
+        _err = "Failed to load embedding model: " + path
+        return false
+    end if
+    _vocab = llama_model_get_vocab(_model)
+    _nEmbd = llama_model_n_embd(_model)
+
+    dim cparams as llama_context_params = llama_context_default_params()
+    dim cp as lfb_ctx_params ptr = cast(lfb_ctx_params ptr, @cparams)
+    cp->n_ctx = culng(_nCtx)
+    cp->n_batch = 1024
+    cp->n_ubatch = 1024
+    cp->n_seq_max = 1
+    cp->pooling_type = _poolingType
+    cp->embeddings = true
+    _ctx = llama_init_from_model(_model, cparams)
+    if _ctx = 0 then
+        _err = "Failed to create embedding context"
+        llama_model_free(_model)
+        _model = 0
+        _vocab = 0
+        return false
+    end if
+
+    _err = ""
+    return true
+end function
+
+private function ensure_embed_model(byref modelPath as const string, byref url as const string, byref errMsg as string) as boolean
+    if dir("models") = "" then mkdir "models"
+    if dir(modelPath) = "" then
+        dim cmd as string = "curl -L -o " + modelPath + " " + url
+        shell cmd
+        if dir(modelPath) = "" then
+            errMsg = "Failed to download embedding model: " + modelPath
+            return false
+        end if
+    end if
+    return true
+end function
+
+public function LlamaEmbedder.loadQwen3Default(byval nGpuLayers as long = -1) as boolean
+    dim modelPath as string = "models/Qwen3-Embedding-0.6B-Q8_0.gguf"
+    dim url as string = "https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF/resolve/main/Qwen3-Embedding-0.6B-Q8_0.gguf"
+    dim errMsg as string = ""
+    if ensure_embed_model(modelPath, url, errMsg) = false then
+        _err = errMsg
+        return false
+    end if
+    return this.load(modelPath, EMBED_QWEN3, nGpuLayers)
+end function
+
+public function LlamaEmbedder.loadNomicDefault(byval nGpuLayers as long = -1) as boolean
+    dim modelPath as string = "models/nomic-embed-text-v1.5.Q8_0.gguf"
+    dim url as string = "https://huggingface.co/nomic-ai/nomic-embed-text-v1.5-GGUF/resolve/main/nomic-embed-text-v1.5.Q8_0.gguf"
+    dim errMsg as string = ""
+    if ensure_embed_model(modelPath, url, errMsg) = false then
+        _err = errMsg
+        return false
+    end if
+    return this.load(modelPath, EMBED_NOMIC, nGpuLayers)
+end function
+
+public function LlamaEmbedder.lastError() as string
+    return _err
+end function
+
+public function LlamaEmbedder.embeddingSize() as long
+    return _nEmbd
+end function
+
+public property LlamaEmbedder.handle() as llama_context ptr
+    return _ctx
+end property
+
+public property LlamaEmbedder.model() as llama_model ptr
+    return _model
+end property
+
+public property LlamaEmbedder.vocab() as const llama_vocab ptr
+    return _vocab
+end property
+
+public property LlamaEmbedder.profile() as EmbedProfileKind
+    return _profile
+end property
+
+private function LlamaEmbedder.embedOne(byref text as const string, byval outVec as single ptr) as boolean
+    if _ctx = 0 orelse _model = 0 orelse _vocab = 0 then
+        _err = "Embedder is not initialized"
+        return false
+    end if
+    if outVec = 0 then
+        _err = "Output vector is null"
+        return false
+    end if
+
+    dim maxT as long = len(text) + 64
+    if maxT < 4096 then maxT = 4096
+    dim toks as llama_token ptr = callocate(maxT * sizeof(llama_token))
+    if toks = 0 then
+        _err = "Out of memory allocating tokens"
+        return false
+    end if
+    dim addSpec as boolean = _addSpecial
+    dim nTok as long = llama_tokenize(_vocab, strptr(text), len(text), toks, maxT, addSpec, false)
+    if nTok < 0 then
+        dim need as long = -nTok
+        deallocate(toks)
+        toks = callocate(need * sizeof(llama_token))
+        if toks = 0 then
+            _err = "Out of memory allocating tokens"
+            return false
+        end if
+        nTok = llama_tokenize(_vocab, strptr(text), len(text), toks, need, addSpec, false)
+        if nTok < 0 then
+            deallocate(toks)
+            _err = "Tokenization failed"
+            return false
+        end if
+    end if
+
+    if _appendEos then
+        dim eos as llama_token = llama_vocab_eos(_vocab)
+        '' ensure capacity
+        dim tmp as llama_token ptr = callocate((nTok + 1) * sizeof(llama_token))
+        if tmp = 0 then
+            deallocate(toks)
+            _err = "Out of memory"
+            return false
+        end if
+        for i as long = 0 to nTok - 1
+            tmp[i] = toks[i]
+        next
+        tmp[nTok] = eos
+        deallocate(toks)
+        toks = tmp
+        nTok += 1
+    end if
+
+    if nTok <= 0 then
+        deallocate(toks)
+        _err = "No tokens produced for embedding"
+        return false
+    end if
+
+    llama_memory_clear(llama_get_memory(_ctx), true)
+
+    dim batch as llama_batch = llama_batch_init(nTok, 0, 1)
+    dim tokArr as llama_token ptr = batch.token
+    dim posArr as llama_pos ptr = batch.pos
+    dim nseqArr as long ptr = batch.n_seq_id
+    dim seqArr as llama_seq_id ptr ptr = batch.seq_id
+    dim logArr as byte ptr = batch.logits
+    for i as long = 0 to nTok - 1
+        tokArr[i] = toks[i]
+        if posArr <> 0 then posArr[i] = i
+        nseqArr[i] = 1
+        if seqArr <> 0 then
+            dim s as llama_seq_id ptr = seqArr[i]
+            if s <> 0 then *s = 0
+        end if
+        if _poolingType = LLAMA_POOLING_TYPE_MEAN then
+            logArr[i] = 1
+        else
+            if i = nTok - 1 then
+                logArr[i] = 1
+            else
+                logArr[i] = 0
+            end if
+        end if
+    next
+    batch.n_tokens = nTok
+
+    dim rc as long
+    if (llama_model_has_encoder(_model) <> 0) orelse (llama_get_memory(_ctx) = 0) then
+        rc = llama_encode(_ctx, batch)
+    else
+        rc = llama_decode(_ctx, batch)
+    end if
+    llama_batch_free(batch)
+    if rc <> 0 then
+        deallocate(toks)
+        _err = "Embedding decode/encode failed (rc=" + str(rc) + ")"
+        return false
+    end if
+
+    dim src as single ptr = llama_get_embeddings_seq(_ctx, 0)
+    if src = 0 then
+        '' fallback
+        src = llama_get_embeddings(_ctx)
+    end if
+    if src = 0 then
+        deallocate(toks)
+        _err = "No embeddings returned"
+        return false
+    end if
+
+    for i as long = 0 to _nEmbd - 1
+        outVec[i] = src[i]
+    next
+    deallocate(toks)
+
+    '' L2 normalize
+    dim norm as double = 0.0
+    for i as long = 0 to _nEmbd - 1
+        norm += cdbl(outVec[i]) * cdbl(outVec[i])
+    next
+    norm = sqr(norm)
+    if norm > 0.0 then
+        for i as long = 0 to _nEmbd - 1
+            outVec[i] = csng(cdbl(outVec[i]) / norm)
+        next
+    end if
+
+    _err = ""
+    return true
+end function
+
+public function LlamaEmbedder.embedDocumentTo(byref text as const string, byval outVec as single ptr) as boolean
+    dim s as string = _docPrefix + text
+    return this.embedOne(s, outVec)
+end function
+
+public function LlamaEmbedder.embedQueryTo(byref text as const string, byval outVec as single ptr) as boolean
+    dim s as string = _queryPrefix + text
+    return this.embedOne(s, outVec)
+end function
+
+public function LlamaEmbedder.embedDocument(byref text as const string) as single ptr
+    if _nEmbd <= 0 then
+        _err = "Embedder is not initialized"
+        return 0
+    end if
+    dim v as single ptr = callocate(_nEmbd * sizeof(single))
+    if v = 0 then
+        _err = "Out of memory allocating embedding vector"
+        return 0
+    end if
+    if this.embedDocumentTo(text, v) = false then
+        deallocate(v)
+        return 0
+    end if
+    return v
+end function
+
+public function LlamaEmbedder.embedQuery(byref text as const string) as single ptr
+    if _nEmbd <= 0 then
+        _err = "Embedder is not initialized"
+        return 0
+    end if
+    dim v as single ptr = callocate(_nEmbd * sizeof(single))
+    if v = 0 then
+        _err = "Out of memory allocating embedding vector"
+        return 0
+    end if
+    if this.embedQueryTo(text, v) = false then
+        deallocate(v)
+        return 0
+    end if
+    return v
+end function
+
+public function cosine(byval a as const single ptr, byval b as const single ptr, byval n as long) as single
+    dim s as double = 0.0
+    for i as long = 0 to n - 1
+        s += cdbl(a[i]) * cdbl(b[i])
+    next
+    return csng(s)
+end function
+
+'' ------------------------------------------------------------
+'' LlamaTools
+'' ------------------------------------------------------------
+
+public constructor LlamaTools()
+    _defs = 0
+    _count = 0
+    _cap = 0
+    _err = ""
+    _lastCallCount = 0
+end constructor
+
+public destructor LlamaTools()
+    if _defs <> 0 then
+        delete[] _defs
+        _defs = 0
+    end if
+    _count = 0
+    _cap = 0
+end destructor
+
+private sub LlamaTools.ensureCap(byval need as long)
+    if need <= _cap then return
+    dim newCap as long = _cap
+    if newCap < 8 then newCap = 8
+    while newCap < need
+        newCap *= 2
+    wend
+    dim nd as LlamaToolDef ptr = new LlamaToolDef[newCap]
+    for i as long = 0 to _count - 1
+        nd[i] = _defs[i]
+    next
+    if _defs <> 0 then delete[] _defs
+    _defs = nd
+    _cap = newCap
+end sub
+
+public function LlamaTools.add(byref toolName as const string, byref description as const string, byref paramsJson as const string, byval handler as LlamaToolHandler, byval userData as any ptr = 0) as boolean
+    if handler = 0 then
+        _err = "Tool handler is null: " + toolName
+        return false
+    end if
+    this.ensureCap(_count + 1)
+    _defs[_count].name = toolName
+    _defs[_count].description = description
+    _defs[_count].paramsJson = paramsJson
+    _defs[_count].handler = handler
+    _defs[_count].userData = userData
+    _count += 1
+    _err = ""
+    return true
+end function
+
+public function LlamaTools.count() as long
+    return _count
+end function
+
+public function LlamaTools.lastError() as string
+    return _err
+end function
+
+public function LlamaTools.lastToolCallCount() as long
+    return _lastCallCount
+end function
+
+public function LlamaTools.definitionsJson() as string
+    if _count <= 0 then return "[]"
+    dim items as json.JSONvalue ptr ptr = callocate(_count * sizeof(json.JSONvalue ptr))
+    if items = 0 then return "[]"
+    for i as long = 0 to _count - 1
+        dim obj as json.JSONobject ptr = new json.JSONobject
+        obj->addChild("name", new json.JSONvalue(_defs[i].name))
+        obj->addChild("description", new json.JSONvalue(_defs[i].description))
+        dim pobj as json.JSONobject ptr = new json.JSONobject
+        if len(_defs[i].paramsJson) > 0 then
+            pobj->loadString(_defs[i].paramsJson)
+        end if
+        obj->addChild("parameters", new json.JSONvalue(pobj))
+        items[i] = new json.JSONvalue(obj)
+    next
+    dim arr as json.JSONarray = json.JSONarray(items, culng(_count))
+    dim out as string = cast(string, arr)
+    deallocate(items)
+    return out
+end function
+
+private function trim_ws(byref s as const string) as string
+    dim t as string = s
+    '' trim spaces, tabs, newlines, CR
+    while len(t) > 0
+        dim c as integer = asc(left(t, 1))
+        if c = 32 orelse c = 9 orelse c = 10 orelse c = 13 then
+            t = mid(t, 2)
+        else
+            exit while
+        end if
+    wend
+    while len(t) > 0
+        dim c as integer = asc(right(t, 1))
+        if c = 32 orelse c = 9 orelse c = 10 orelse c = 13 then
+            t = left(t, len(t) - 1)
+        else
+            exit while
+        end if
+    wend
+    return t
+end function
+
+private function json_escape_str(byref s as const string) as string
+    dim out as string = ""
+    for i as integer = 1 to len(s)
+        dim c as integer = asc(mid(s, i, 1))
+        select case c
+            case 34: out += "\" + chr(34)
+            case 92: out += "\\"
+            case 10: out += "\n"
+            case 13: out += "\r"
+            case 9:  out += "\t"
+            case else
+                if c >= 32 and c <= 126 then
+                    out += chr(c)
+                end if
+        end select
+    next
+    return out
+end function
+
+public function LlamaTools.parseToolCall(byref modelOutput as const string) as LlamaToolCall
+    dim r as LlamaToolCall
+    r.ok = false
+    r.name = ""
+    r.argsJson = "{}"
+    r.raw = modelOutput
+
+    dim text as string = modelOutput
+
+    '' --- Tag format first ---
+    dim tcPos as integer = instr(text, "<tool_call>")
+    if tcPos > 0 then
+        dim tcEnd as integer = instr(tcPos, text, "</tool_call>")
+        dim inner as string
+        if tcEnd > 0 then
+            inner = mid(text, tcPos + len("<tool_call>"), tcEnd - (tcPos + len("<tool_call>")))
+        else
+            inner = mid(text, tcPos + len("<tool_call>"))
+        end if
+
+        '' function name
+        dim fnPos as integer = instr(inner, "<function=")
+        if fnPos > 0 then
+            dim fnStart as integer = fnPos + len("<function=")
+            dim fnEnd as integer = instr(fnStart, inner, ">")
+            if fnEnd > 0 then
+                r.name = trim_ws(mid(inner, fnStart, fnEnd - fnStart))
+                r.ok = (len(r.name) > 0)
+
+                '' parameters
+                dim argsObj as json.JSONobject ptr = new json.JSONobject
+                dim searchPos as integer = 1
+                do
+                    dim pPos as integer = instr(searchPos, inner, "<parameter=")
+                    if pPos <= 0 then exit do
+                    dim pNameStart as integer = pPos + len("<parameter=")
+                    dim pNameEnd as integer = instr(pNameStart, inner, ">")
+                    if pNameEnd <= 0 then exit do
+                    dim pName as string = trim_ws(mid(inner, pNameStart, pNameEnd - pNameStart))
+                    dim valStart as integer = pNameEnd + 1
+                    dim pClose as integer = instr(valStart, inner, "</parameter>")
+                    dim pVal as string
+                    if pClose > 0 then
+                        pVal = mid(inner, valStart, pClose - valStart)
+                        searchPos = pClose + len("</parameter>")
+                    else
+                        pVal = mid(inner, valStart)
+                        searchPos = len(inner) + 1
+                    end if
+                    '' trim one leading/trailing newline
+                    if len(pVal) > 0 then
+                        if left(pVal, 1) = chr(10) then pVal = mid(pVal, 2)
+                        if left(pVal, 1) = chr(13) then pVal = mid(pVal, 2)
+                    end if
+                    if len(pVal) > 0 then
+                        if right(pVal, 1) = chr(10) then pVal = left(pVal, len(pVal) - 1)
+                        if right(pVal, 1) = chr(13) then pVal = left(pVal, len(pVal) - 1)
+                    end if
+                    pVal = trim_ws(pVal)
+
+                    '' Try to detect JSON number/bool/null; otherwise string.
+                    dim isNum as boolean = true
+                    dim isBoolNull as boolean = false
+                    dim lowVal as string = lcase(pVal)
+                    if lowVal = "true" then
+                        argsObj->addChild(pName, new json.JSONvalue(true))
+                        isBoolNull = true
+                    elseif lowVal = "false" then
+                        argsObj->addChild(pName, new json.JSONvalue(false))
+                        isBoolNull = true
+                    elseif lowVal = "null" then
+                        argsObj->addChild(pName, new json.JSONvalue())
+                        isBoolNull = true
+                    end if
+                    if isBoolNull = false then
+                        if len(pVal) = 0 then
+                            isNum = false
+                        else
+                            for ci as integer = 1 to len(pVal)
+                                dim ch as integer = asc(mid(pVal, ci, 1))
+                                if (ch >= 48 and ch <= 57) orelse ch = 45 orelse ch = 46 then
+                                    '' ok
+                                else
+                                    isNum = false
+                                    exit for
+                                end if
+                            next
+                        end if
+                        if isNum then
+                            argsObj->addChild(pName, new json.JSONvalue(val(pVal)))
+                        else
+                            argsObj->addChild(pName, new json.JSONvalue(pVal))
+                        end if
+                    end if
+                loop
+                r.argsJson = cast(string, *argsObj)
+                delete argsObj
+                return r
+            end if
+        end if
+    end if
+
+    '' --- JSON fallback ---
+    '' Find a JSON object containing "name"
+    dim bracePos as integer = instr(text, "{")
+    while bracePos > 0
+        '' try to parse from bracePos to end
+        dim candidate as string = mid(text, bracePos)
+        dim obj as json.JSONobject ptr = new json.JSONobject
+        dim p as json.JSONobject ptr = obj->loadString(candidate)
+        if p <> 0 then
+            dim nameVal as json.JSONvalue ptr = 0
+            if obj->hasChild("name") then
+                nameVal = obj->child("name")
+            elseif obj->hasChild("tool") then
+                nameVal = obj->child("tool")
+            elseif obj->hasChild("function") then
+                nameVal = obj->child("function")
+            end if
+            if nameVal <> 0 then
+                r.name = nameVal->getString()
+                if len(r.name) > 0 then
+                    r.ok = true
+                    '' arguments
+                    dim argsVal as json.JSONvalue ptr = 0
+                    if obj->hasChild("arguments") then
+                        argsVal = obj->child("arguments")
+                    elseif obj->hasChild("args") then
+                        argsVal = obj->child("args")
+                    elseif obj->hasChild("parameters") then
+                        argsVal = obj->child("parameters")
+                    end if
+                    if argsVal <> 0 then
+                        if argsVal->valueType() = json.jvalue_type.jobject then
+                            '' cast to string
+                            r.argsJson = cast(string, *argsVal)
+                        elseif argsVal->valueType() = json.jvalue_type.jstring then
+                            r.argsJson = argsVal->getString()
+                        else
+                            r.argsJson = "{}"
+                        end if
+                    else
+                        r.argsJson = "{}"
+                    end if
+                    delete obj
+                    return r
+                end if
+            end if
+        end if
+        delete obj
+        bracePos = instr(bracePos + 1, text, "{")
+    wend
+
+    return r
+end function
+
+public function LlamaTools.dispatch(byref tc as const LlamaToolCall) as string
+    if tc.ok = false then
+        _err = "Invalid tool call"
+        return "Error: invalid tool call"
+    end if
+    for i as long = 0 to _count - 1
+        if _defs[i].name = tc.name then
+            if _defs[i].handler = 0 then
+                _err = "No handler for tool: " + tc.name
+                return "Error: no handler for tool '" + tc.name + "'"
+            end if
+            dim res as string = _defs[i].handler(strptr(tc.argsJson), _defs[i].userData)
+            _err = ""
+            return res
+        end if
+    next
+    _err = "Unknown tool: " + tc.name
+    return "Error: unknown tool '" + tc.name + "'"
+end function
+
+public function LlamaTools.runTools(byref chat as LlamaChat, byref settings as SamplerSettings, byval maxTokens as long = 256, byval maxRounds as long = 4, byval asciiOnly as boolean = false) as string
+    _lastCallCount = 0
+    _err = ""
+
+    dim lastReply as string = ""
+    dim rounds as long = 0
+
+    '' The last message in chat should be the assistant reply to inspect.
+    dim mcount as long = chat.messageCount()
+    if mcount > 0 then
+        if chat.messageRole(mcount - 1) = "assistant" then
+            lastReply = chat.messageContent(mcount - 1)
+        end if
+    end if
+
+    while rounds < maxRounds
+        dim tc as LlamaToolCall = this.parseToolCall(lastReply)
+        if tc.ok = false then
+            '' Not a tool call - final answer.
+            return lastReply
+        end if
+
+        '' Dispatch tool.
+        dim toolResult as string = this.dispatch(tc)
+        _lastCallCount += 1
+
+        '' Append tool response as a user message.
+        dim toolMsg as string = "<tool_response>" + chr(10) + toolResult + chr(10) + "</tool_response>"
+        chat.appendMessage("user", toolMsg)
+
+        '' Generate next assistant reply.
+        lastReply = chat.generateAssistantReply(settings, maxTokens, asciiOnly)
+        rounds += 1
+
+        if chat.status() = CHAT_FULL orelse chat.status() = CHAT_FAILED then
+            return lastReply
+        end if
+    wend
+
+    return lastReply
+end function
+
+end namespace

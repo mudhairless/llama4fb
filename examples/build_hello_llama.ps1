@@ -67,12 +67,21 @@ if (-not (Test-Path (Join-Path $BuildDir 'libllama.dll.a'))) {
     Fail "libllama.dll.a not found in $BuildDir; generate the import libraries with tools\build-windows.ps1."
 }
 
+# Build wrapper library if missing
+$WrapperLib = Join-Path $ProjectDir 'lib\libllama_fb.a'
+if (-not (Test-Path $WrapperLib)) {
+    $BuildBat = Join-Path $ProjectDir 'build_lib.bat'
+    Fail "llama_fb wrapper library not found at $WrapperLib. Build it first (from the repo root): make  (or on Windows: $BuildBat)"
+}
+
 $Exe = Join-Path $PSScriptRoot 'hello_llama.exe'
 $libArgs = @('-l', 'llama', '-l', 'ggml', '-l', 'ggml-base', '-l', 'ggml-cpu')
 if (Test-Path (Join-Path $BuildDir 'libggml-cuda.dll.a')) { $libArgs += @('-l', 'ggml-cuda') }
 if (Test-Path (Join-Path $BuildDir 'libggml-vulkan.dll.a')) { $libArgs += @('-l', 'ggml-vulkan') }
 
-$fbArgs = @('-i', $IncDir, (Join-Path $PSScriptRoot 'hello_llama.bas'), '-p', $BuildDir) + $libArgs + @('-x', $Exe)
+$LibDir = Join-Path $ProjectDir 'lib'
+$FbejsonLibDir = Join-Path $ProjectDir 'vendor\fbejson\lib'
+$fbArgs = @('-i', $IncDir, (Join-Path $PSScriptRoot 'hello_llama.bas'), '-p', $BuildDir, '-p', $LibDir, '-p', $FbejsonLibDir) + $libArgs + @('-x', $Exe)
 Write-Host ("fbc " + ($fbArgs -join ' '))
 & fbc @fbArgs
 if ($LASTEXITCODE -ne 0) { Fail "fbc failed with exit code $LASTEXITCODE." }
