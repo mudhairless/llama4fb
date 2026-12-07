@@ -64,6 +64,17 @@ namespace llama_fb
     '' so callers never pass n_vocab. Obtain a ready-to-use record from
     '' SamplerSettings.general(), SamplerSettings.agentic(), or SamplerSettings.custom()
     '' and then adjust fields as needed.
+    ''
+    '' Factory values (from source):
+    '' - general() (Raon card, general row): temp 0.1, topK 40, topP 0.9,
+    ''   topPMinKeep 1, penaltyLastN 64, penaltyRepeat 1.0, penaltyFreq 0.0,
+    ''   penaltyPresent 1.5, seedMode SEED_VARYING.
+    '' - agentic() (Raon card, tool-use row): temp 1.0, topK 40, topP 0.9,
+    ''   topPMinKeep 1, penaltyLastN 64, penaltyRepeat 1.0, penaltyFreq 0.0,
+    ''   penaltyPresent 0.0, seedMode SEED_VARYING.
+    '' - custom() is the neutral baseline the other two build on: temp 0.7,
+    ''   topK 40, topP 0.9, topPMinKeep 1, penaltyLastN 64, penaltyRepeat 1.0,
+    ''   penaltyFreq 0.0, penaltyPresent 0.0, seedMode SEED_VARYING.
     type SamplerSettings
         '' Maximum number of top tokens considered (top-k). Default 40.
         as long   topK
