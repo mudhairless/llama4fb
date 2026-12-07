@@ -1,7 +1,7 @@
 # FreeBASIC documentation
 
 **Project:** llama_fb  
-**Generated:** 12-07-2026 17:12:16 by fbdoc 1.1.0  
+**Generated:** 12-07-2026 17:27:04 by fbdoc 1.1.0  
 **Parts:** 12 | **Members:** 147
 
 ## Contents
@@ -143,18 +143,18 @@ Factory values (from source): - general() (Raon card, general row): temp 0.1, to
 
 | Name | Type | Kind | Description |
 |---|---|---|---|
-| `as` | `long topK` | variable | Maximum number of top tokens considered (top-k). |
-| `as` | `single topP` | variable | Cumulative probability cutoff for nucleus sampling (top-p). |
-| `as` | `long topPMinKeep` | variable | Minimum tokens to keep during top-p sampling. |
-| `as` | `single temp` | variable | Sampling temperature. |
-| `as` | `long penaltyLastN` | variable | Number of recent tokens considered by the repetition penalty. |
-| `as` | `single penaltyRepeat` | variable | Multiplicative repetition penalty. |
-| `as` | `single penaltyFreq` | variable | Frequency penalty applied to repeated tokens. |
-| `as` | `single penaltyPresent` | variable | Presence penalty applied to tokens that already appeared. |
-| `as` | `SeedPolicy seedMode` | variable | Seed selection policy. |
-| `as` | `ulong seed` | variable | Seed value used only when seedMode is SEED_FIXED. |
-| `as` | `zstring ptr grammarStr` | variable | GBNF grammar string, or null/empty to disable grammar constraints. |
-| `as` | `zstring ptr grammarRoot` | variable | Grammar root rule name. |
+| `topK` | `long` | variable | Maximum number of top tokens considered (top-k). |
+| `topP` | `single` | variable | Cumulative probability cutoff for nucleus sampling (top-p). |
+| `topPMinKeep` | `long` | variable | Minimum tokens to keep during top-p sampling. |
+| `temp` | `single` | variable | Sampling temperature. |
+| `penaltyLastN` | `long` | variable | Number of recent tokens considered by the repetition penalty. |
+| `penaltyRepeat` | `single` | variable | Multiplicative repetition penalty. |
+| `penaltyFreq` | `single` | variable | Frequency penalty applied to repeated tokens. |
+| `penaltyPresent` | `single` | variable | Presence penalty applied to tokens that already appeared. |
+| `seedMode` | `SeedPolicy` | variable | Seed selection policy. |
+| `seed` | `ulong` | variable | Seed value used only when seedMode is SEED_FIXED. |
+| `grammarStr` | `zstring ptr` | variable | GBNF grammar string, or null/empty to disable grammar constraints. |
+| `grammarRoot` | `zstring ptr` | variable | Grammar root rule name. |
 | `static` | `SamplerSettings` | variable | Returns the Raon card general-purpose preset. |
 | `static` | `SamplerSettings` | variable | Returns the Raon card tool-use (agentic) preset. |
 | `static` | `SamplerSettings` | variable | Returns a neutral baseline preset for custom tuning. |
@@ -295,9 +295,9 @@ Returns the embedding dimension of the loaded model.
 
 | Name | Type | Kind | Description |
 |---|---|---|---|
-| `as` | `const llama_vocab ptr _vocab` | variable | Vocabulary pointer for the loaded model. |
-| `as` | `string _err` | variable | Last error message. |
-| `as` | `boolean _owns` | variable | True when this wrapper owns the model handle. |
+| `_vocab` | `const llama_vocab ptr` | variable | Vocabulary pointer for the loaded model. |
+| `_err` | `string` | variable | Last error message. |
+| `_owns` | `boolean` | variable | True when this wrapper owns the model handle. |
 
 ---
 
@@ -474,12 +474,12 @@ Decodes a prompt token array into the context KV cache.
 
 | Name | Type | Kind | Description |
 |---|---|---|---|
-| `as` | `llama_model ptr _model` | variable | Model handle used by this context. |
-| `as` | `const llama_vocab ptr _vocab` | variable | Vocabulary pointer for the model. |
-| `as` | `string _err` | variable | Last error message. |
-| `as` | `long _tokensUsed` | variable | Prompt token count from the last ask() call. |
-| `as` | `long _nCtx` | variable | Configured context size. |
-| `as` | `long _nBatch` | variable | Configured batch size. |
+| `_model` | `llama_model ptr` | variable | Model handle used by this context. |
+| `_vocab` | `const llama_vocab ptr` | variable | Vocabulary pointer for the model. |
+| `_err` | `string` | variable | Last error message. |
+| `_tokensUsed` | `long` | variable | Prompt token count from the last ask() call. |
+| `_nCtx` | `long` | variable | Configured context size. |
+| `_nBatch` | `long` | variable | Configured batch size. |
 
 ---
 
@@ -917,24 +917,24 @@ Runs the token generation loop and accumulates the reply text.
 
 | Name | Type | Kind | Description |
 |---|---|---|---|
-| `as` | `llama_model ptr _model` | variable | Model handle used by this chat. |
-| `as` | `const llama_vocab ptr _vocab` | variable | Vocabulary pointer for the model. |
-| `as` | `string _err` | variable | Last error message. |
-| `as` | `string _system` | variable | System prompt stored for this chat session. |
-| `as` | `ChatStatus _status` | variable | Status of the last generation operation. |
-| `as` | `long _nCtx` | variable | Configured context size. |
-| `as` | `long _nBatch` | variable | Configured batch size. |
-| `as` | `long _reserve` | variable | Reserved generation headroom in tokens. |
-| `as` | `long _nPast` | variable | Number of tokens currently decoded in the KV cache. |
-| `as` | `long _decodedMsgCount` | variable | Number of transcript messages already decoded into the KV cache. |
-| `as` | `long _sessionTokens` | variable | Token count recorded by the last save or load operation. |
-| `as` | `string ptr _roles` | variable | transcript Array of transcript role strings. |
-| `as` | `string ptr _contents` | variable | Array of transcript content strings. |
-| `as` | `long _msgCount` | variable | Number of messages in the transcript. |
-| `as` | `long _msgCap` | variable | Allocated capacity of the transcript arrays. |
-| `as` | `llama_token ptr _allToks` | variable | token history (for session save) Flat array of all tokens decoded during this chat. |
-| `as` | `long _nAllTok` | variable | Number of tokens stored in _allToks. |
-| `as` | `long _allTokCap` | variable | Allocated capacity of _allToks. |
+| `_model` | `llama_model ptr` | variable | Model handle used by this chat. |
+| `_vocab` | `const llama_vocab ptr` | variable | Vocabulary pointer for the model. |
+| `_err` | `string` | variable | Last error message. |
+| `_system` | `string` | variable | System prompt stored for this chat session. |
+| `_status` | `ChatStatus` | variable | Status of the last generation operation. |
+| `_nCtx` | `long` | variable | Configured context size. |
+| `_nBatch` | `long` | variable | Configured batch size. |
+| `_reserve` | `long` | variable | Reserved generation headroom in tokens. |
+| `_nPast` | `long` | variable | Number of tokens currently decoded in the KV cache. |
+| `_decodedMsgCount` | `long` | variable | Number of transcript messages already decoded into the KV cache. |
+| `_sessionTokens` | `long` | variable | Token count recorded by the last save or load operation. |
+| `_roles` | `string ptr` | variable | transcript Array of transcript role strings. |
+| `_contents` | `string ptr` | variable | Array of transcript content strings. |
+| `_msgCount` | `long` | variable | Number of messages in the transcript. |
+| `_msgCap` | `long` | variable | Allocated capacity of the transcript arrays. |
+| `_allToks` | `llama_token ptr` | variable | token history (for session save) Flat array of all tokens decoded during this chat. |
+| `_nAllTok` | `long` | variable | Number of tokens stored in _allToks. |
+| `_allTokCap` | `long` | variable | Allocated capacity of _allToks. |
 
 ---
 
@@ -1195,17 +1195,17 @@ Computes an embedding for prepared text into a caller buffer.
 
 | Name | Type | Kind | Description |
 |---|---|---|---|
-| `as` | `llama_context ptr _ctx` | variable | Owned llama_context handle. |
-| `as` | `const llama_vocab ptr _vocab` | variable | Vocabulary pointer for the embedding model. |
-| `as` | `string _err` | variable | Last error message. |
-| `as` | `long _nEmbd` | variable | Embedding vector dimension. |
-| `as` | `EmbedProfileKind _profile` | variable | Active embedding profile. |
-| `as` | `long _poolingType` | variable | Pooling type selected by the profile. |
-| `as` | `long _nCtx` | variable | Context size selected by the profile. |
-| `as` | `boolean _addSpecial` | variable | Whether to add special tokens during tokenization. |
-| `as` | `boolean _appendEos` | variable | Whether to append an EOS token before embedding. |
-| `as` | `string _docPrefix` | variable | Prefix prepended to document text. |
-| `as` | `string _queryPrefix` | variable | Prefix prepended to query text. |
+| `_ctx` | `llama_context ptr` | variable | Owned llama_context handle. |
+| `_vocab` | `const llama_vocab ptr` | variable | Vocabulary pointer for the embedding model. |
+| `_err` | `string` | variable | Last error message. |
+| `_nEmbd` | `long` | variable | Embedding vector dimension. |
+| `_profile` | `EmbedProfileKind` | variable | Active embedding profile. |
+| `_poolingType` | `long` | variable | Pooling type selected by the profile. |
+| `_nCtx` | `long` | variable | Context size selected by the profile. |
+| `_addSpecial` | `boolean` | variable | Whether to add special tokens during tokenization. |
+| `_appendEos` | `boolean` | variable | Whether to append an EOS token before embedding. |
+| `_docPrefix` | `string` | variable | Prefix prepended to document text. |
+| `_queryPrefix` | `string` | variable | Prefix prepended to query text. |
 
 ---
 
@@ -1219,11 +1219,11 @@ Describes one registered tool and its handler.
 
 | Name | Type | Kind | Description |
 |---|---|---|---|
-| `as` | `string name` | variable | Tool name used for dispatch. |
-| `as` | `string description` | variable | Human-readable tool description. |
-| `as` | `string paramsJson` | variable | JSON schema object string describing tool parameters. |
-| `as` | `LlamaToolHandler handler` | variable | Handler invoked when this tool is dispatched. |
-| `as` | `any ptr userData` | variable | Caller-supplied pointer passed to the handler. |
+| `name` | `string` | variable | Tool name used for dispatch. |
+| `description` | `string` | variable | Human-readable tool description. |
+| `paramsJson` | `string` | variable | JSON schema object string describing tool parameters. |
+| `handler` | `LlamaToolHandler` | variable | Handler invoked when this tool is dispatched. |
+| `userData` | `any ptr` | variable | Caller-supplied pointer passed to the handler. |
 
 ---
 
@@ -1237,10 +1237,10 @@ Parsed tool call extracted from model output.
 
 | Name | Type | Kind | Description |
 |---|---|---|---|
-| `as` | `boolean ok` | variable | True when a tool call was parsed successfully. |
-| `as` | `string name` | variable | Parsed tool name. |
-| `as` | `string argsJson` | variable | Normalized JSON object string of tool arguments. |
-| `as` | `string raw` | variable | Original model output that was parsed. |
+| `ok` | `boolean` | variable | True when a tool call was parsed successfully. |
+| `name` | `string` | variable | Parsed tool name. |
+| `argsJson` | `string` | variable | Normalized JSON object string of tool arguments. |
+| `raw` | `string` | variable | Original model output that was parsed. |
 
 ---
 
@@ -1422,8 +1422,8 @@ Ensures the tool definition array can hold the requested number of tools.
 
 | Name | Type | Kind | Description |
 |---|---|---|---|
-| `as` | `long _count` | variable | Number of registered tools. |
-| `as` | `long _cap` | variable | Allocated capacity of the tool definition array. |
-| `as` | `string _err` | variable | Last error message. |
-| `as` | `long _lastCallCount` | variable | Tool invocation count from the last runTools() call. |
+| `_count` | `long` | variable | Number of registered tools. |
+| `_cap` | `long` | variable | Allocated capacity of the tool definition array. |
+| `_err` | `string` | variable | Last error message. |
+| `_lastCallCount` | `long` | variable | Tool invocation count from the last runTools() call. |
 

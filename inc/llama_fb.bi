@@ -77,29 +77,29 @@ namespace llama_fb
     ''   penaltyFreq 0.0, penaltyPresent 0.0, seedMode SEED_VARYING.
     type SamplerSettings
         '' Maximum number of top tokens considered (top-k). Default 40.
-        as long   topK
+        topK as long
         '' Cumulative probability cutoff for nucleus sampling (top-p). Default 0.9.
-        as single topP
+        topP as single
         '' Minimum tokens to keep during top-p sampling. Default 1.
-        as long   topPMinKeep
+        topPMinKeep as long
         '' Sampling temperature. Higher values produce more varied output.
-        as single temp
+        temp as single
         '' Number of recent tokens considered by the repetition penalty. Default 64.
-        as long   penaltyLastN
+        penaltyLastN as long
         '' Multiplicative repetition penalty. 1.0 disables it.
-        as single penaltyRepeat
+        penaltyRepeat as single
         '' Frequency penalty applied to repeated tokens. 0.0 disables it.
-        as single penaltyFreq
+        penaltyFreq as single
         '' Presence penalty applied to tokens that already appeared. 0.0 disables it.
-        as single penaltyPresent
+        penaltyPresent as single
         '' Seed selection policy. Defaults to SEED_VARYING.
-        as SeedPolicy seedMode
+        seedMode as SeedPolicy
         '' Seed value used only when seedMode is SEED_FIXED.
-        as ulong  seed
+        seed as ulong
         '' GBNF grammar string, or null/empty to disable grammar constraints.
-        as zstring ptr grammarStr
+        grammarStr as zstring ptr
         '' Grammar root rule name. Defaults to "root" when a grammar is set.
-        as zstring ptr grammarRoot
+        grammarRoot as zstring ptr
 
         '' Returns the Raon card general-purpose preset.
         ''
@@ -194,13 +194,13 @@ namespace llama_fb
 
         private:
             '' Owned llama_model handle.
-            as llama_model ptr      _model
+            _model as llama_model ptr
             '' Vocabulary pointer for the loaded model.
-            as const llama_vocab ptr _vocab
+            _vocab as const llama_vocab ptr
             '' Last error message.
-            as string               _err
+            _err as string
             '' True when this wrapper owns the model handle.
-            as boolean              _owns
+            _owns as boolean
     end type
 
     '' ---- token streaming callback ----
@@ -287,19 +287,19 @@ namespace llama_fb
 
         private:
             '' Owned llama_context handle.
-            as llama_context ptr     _ctx
+            _ctx as llama_context ptr
             '' Model handle used by this context.
-            as llama_model ptr       _model
+            _model as llama_model ptr
             '' Vocabulary pointer for the model.
-            as const llama_vocab ptr _vocab
+            _vocab as const llama_vocab ptr
             '' Last error message.
-            as string                _err
+            _err as string
             '' Prompt token count from the last ask() call.
-            as long                  _tokensUsed
+            _tokensUsed as long
             '' Configured context size.
-            as long                  _nCtx
+            _nCtx as long
             '' Configured batch size.
-            as long                  _nBatch
+            _nBatch as long
 
             '' Decodes a prompt token array into the context KV cache.
             '' @param toks Token array to decode.
@@ -482,47 +482,47 @@ namespace llama_fb
 
         private:
             '' Owned llama_context handle.
-            as llama_context ptr     _ctx
+            _ctx as llama_context ptr
             '' Model handle used by this chat.
-            as llama_model ptr       _model
+            _model as llama_model ptr
             '' Vocabulary pointer for the model.
-            as const llama_vocab ptr _vocab
+            _vocab as const llama_vocab ptr
             '' Last error message.
-            as string                _err
+            _err as string
             '' System prompt stored for this chat session.
-            as string                _system
+            _system as string
             '' Status of the last generation operation.
-            as ChatStatus            _status
+            _status as ChatStatus
             '' Configured context size.
-            as long                  _nCtx
+            _nCtx as long
             '' Configured batch size.
-            as long                  _nBatch
+            _nBatch as long
             '' Reserved generation headroom in tokens.
-            as long                  _reserve
+            _reserve as long
             '' Number of tokens currently decoded in the KV cache.
-            as long                  _nPast
+            _nPast as long
             '' Number of transcript messages already decoded into the KV cache.
-            as long                  _decodedMsgCount
+            _decodedMsgCount as long
             '' Token count recorded by the last save or load operation.
-            as long                  _sessionTokens
+            _sessionTokens as long
 
             '' transcript
             '' Array of transcript role strings.
-            as string ptr _roles
+            _roles as string ptr
             '' Array of transcript content strings.
-            as string ptr _contents
+            _contents as string ptr
             '' Number of messages in the transcript.
-            as long       _msgCount
+            _msgCount as long
             '' Allocated capacity of the transcript arrays.
-            as long       _msgCap
+            _msgCap as long
 
             '' token history (for session save)
             '' Flat array of all tokens decoded during this chat.
-            as llama_token ptr _allToks
+            _allToks as llama_token ptr
             '' Number of tokens stored in _allToks.
-            as long            _nAllTok
+            _nAllTok as long
             '' Allocated capacity of _allToks.
-            as long            _allTokCap
+            _allTokCap as long
 
             '' Ensures the transcript arrays can hold the requested number of messages.
             '' @param need Required message capacity.
@@ -668,29 +668,29 @@ namespace llama_fb
 
         private:
             '' Owned llama_model handle.
-            as llama_model ptr       _model
+            _model as llama_model ptr
             '' Owned llama_context handle.
-            as llama_context ptr     _ctx
+            _ctx as llama_context ptr
             '' Vocabulary pointer for the embedding model.
-            as const llama_vocab ptr _vocab
+            _vocab as const llama_vocab ptr
             '' Last error message.
-            as string                _err
+            _err as string
             '' Embedding vector dimension.
-            as long                  _nEmbd
+            _nEmbd as long
             '' Active embedding profile.
-            as EmbedProfileKind      _profile
+            _profile as EmbedProfileKind
             '' Pooling type selected by the profile.
-            as long                  _poolingType
+            _poolingType as long
             '' Context size selected by the profile.
-            as long                  _nCtx
+            _nCtx as long
             '' Whether to add special tokens during tokenization.
-            as boolean               _addSpecial
+            _addSpecial as boolean
             '' Whether to append an EOS token before embedding.
-            as boolean               _appendEos
+            _appendEos as boolean
             '' Prefix prepended to document text.
-            as string                _docPrefix
+            _docPrefix as string
             '' Prefix prepended to query text.
-            as string                _queryPrefix
+            _queryPrefix as string
 
             '' Computes an embedding for prepared text into a caller buffer.
             '' @param text Prefixed text to embed.
@@ -729,27 +729,27 @@ namespace llama_fb
     '' Describes one registered tool and its handler.
     type LlamaToolDef
         '' Tool name used for dispatch.
-        as string name
+        name as string
         '' Human-readable tool description.
-        as string description
+        description as string
         '' JSON schema object string describing tool parameters.
-        as string paramsJson
+        paramsJson as string
         '' Handler invoked when this tool is dispatched.
-        as LlamaToolHandler handler
+        handler as LlamaToolHandler
         '' Caller-supplied pointer passed to the handler.
-        as any ptr userData
+        userData as any ptr
     end type
 
     '' Parsed tool call extracted from model output.
     type LlamaToolCall
         '' True when a tool call was parsed successfully.
-        as boolean ok
+        ok as boolean
         '' Parsed tool name.
-        as string  name
+        name as string
         '' Normalized JSON object string of tool arguments.
-        as string  argsJson
+        argsJson as string
         '' Original model output that was parsed.
-        as string  raw
+        raw as string
     end type
 
     '' Registers tool handlers and runs a parse/dispatch tool loop.
@@ -833,15 +833,15 @@ namespace llama_fb
 
         private:
             '' Array of registered tool definitions.
-            as LlamaToolDef ptr _defs
+            _defs as LlamaToolDef ptr
             '' Number of registered tools.
-            as long             _count
+            _count as long
             '' Allocated capacity of the tool definition array.
-            as long             _cap
+            _cap as long
             '' Last error message.
-            as string           _err
+            _err as string
             '' Tool invocation count from the last runTools() call.
-            as long             _lastCallCount
+            _lastCallCount as long
 
             '' Ensures the tool definition array can hold the requested number of tools.
             '' @param need Required tool capacity.
