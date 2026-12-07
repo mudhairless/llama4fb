@@ -8,14 +8,12 @@
 '' On failure, inspect lastError() on the object. The wrapper never prints and
 '' never calls end. Raw C handles are exposed as read-only properties.
 ''
-'' Linking: this header declares #inclib for llama_fb, fbejson, and fbebase64.
+'' Linking: this header declares #inclib for llama_fb.
 '' Build lib/libllama_fb.a with `make` (or build_lib.bat on Windows) and add
 '' -p lib/ and -p vendor/fbejson/lib (or build-windows) on the fbc line.
-'' Do not add -l flags for these libraries yourself.
+'' Do not add -l llama_fb yourself.
 
 #inclib "llama_fb"
-#inclib "fbejson"
-#inclib "fbebase64"
 
 namespace llama_fb
 
