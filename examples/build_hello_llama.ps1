@@ -67,6 +67,24 @@ if (-not (Test-Path (Join-Path $BuildDir 'libllama.dll.a'))) {
     Fail "libllama.dll.a not found in $BuildDir; generate the import libraries with tools\build-windows.ps1."
 }
 
+# fbejson submodule check / ensure libs
+$FbeDir = Join-Path $ProjectDir 'vendor\fbejson'
+if (-not (Test-Path (Join-Path $FbeDir 'inc\json.bi'))) {
+    Fail "fbejson submodule not populated; run: git submodule update --init"
+}
+$FbeOut = Join-Path $FbeDir 'build-windows'
+if (-not (Test-Path $FbeOut)) { New-Item -ItemType Directory -Path $FbeOut | Out-Null }
+if ((-not (Test-Path (Join-Path $FbeOut 'libfbejson.a'))) -or (-not (Test-Path (Join-Path $FbeOut 'libfbebase64.a')))) {
+    foreach ($src in @('base64', 'array', 'object', 'pair', 'value')) {
+        & fbc -c -i (Join-Path $FbeDir 'inc') -w all -exx (Join-Path $FbeDir ('src\' + $src + '.bas')) -o (Join-Path $FbeOut ($src + '.o'))
+        if ($LASTEXITCODE -ne 0) { Fail "fbc failed compiling fbejson $src.bas" }
+    }
+    & fbc -lib (Join-Path $FbeOut 'base64.o') -x (Join-Path $FbeOut 'libfbebase64.a')
+    if ($LASTEXITCODE -ne 0) { Fail "fbc failed building libfbebase64.a" }
+    & fbc -lib (Join-Path $FbeOut 'array.o') (Join-Path $FbeOut 'object.o') (Join-Path $FbeOut 'pair.o') (Join-Path $FbeOut 'value.o') -x (Join-Path $FbeOut 'libfbejson.a')
+    if ($LASTEXITCODE -ne 0) { Fail "fbc failed building libfbejson.a" }
+}
+
 # Build wrapper library if missing
 $WrapperLib = Join-Path $ProjectDir 'lib\libllama_fb.a'
 if (-not (Test-Path $WrapperLib)) {
@@ -80,8 +98,7 @@ if (Test-Path (Join-Path $BuildDir 'libggml-cuda.dll.a')) { $libArgs += @('-l', 
 if (Test-Path (Join-Path $BuildDir 'libggml-vulkan.dll.a')) { $libArgs += @('-l', 'ggml-vulkan') }
 
 $LibDir = Join-Path $ProjectDir 'lib'
-$FbejsonLibDir = Join-Path $ProjectDir 'vendor\fbejson\lib'
-$fbArgs = @('-i', $IncDir, (Join-Path $PSScriptRoot 'hello_llama.bas'), '-p', $BuildDir, '-p', $LibDir, '-p', $FbejsonLibDir) + $libArgs + @('-x', $Exe)
+$fbArgs = @('-i', $IncDir, (Join-Path $PSScriptRoot 'hello_llama.bas'), '-p', $BuildDir, '-p', $LibDir, '-p', $FbeOut) + $libArgs + @('-x', $Exe)
 Write-Host ("fbc " + ($fbArgs -join ' '))
 & fbc @fbArgs
 if ($LASTEXITCODE -ne 0) { Fail "fbc failed with exit code $LASTEXITCODE." }
