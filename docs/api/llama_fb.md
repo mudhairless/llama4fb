@@ -1,7 +1,7 @@
 # FreeBASIC documentation
 
 **Project:** llama_fb  
-**Generated:** 12-07-2026 15:16:28 by fbdoc 1.1.0  
+**Generated:** 12-07-2026 16:11:57 by fbdoc 1.1.0  
 **Parts:** 12 | **Members:** 148
 
 ## Contents
@@ -101,15 +101,13 @@ Allocates and initializes a heap-owned one-shot context for a model.
 
   
 The caller must delete the returned context. On failure returns null; the model's lastError() contains the reason.  
-@param model A loaded model to create the context from.  
-@param nCtx Context size in tokens.  
-@param nBatch Batch size used for prompt decoding.
 
-| Parameter | Type | Direction | Description |
-|---|---|---|---|
-| `byref` | `model as LlamaModel` |  | byref |
-| `byval` | `nCtx as long = 2048` |  | byval |
-| `byval` | `nBatch as long = 512` |  | byval |
+
+| Parameter | Type | Direction | Default | Description |
+|---|---|---|---|---|
+| `model` | `LlamaModel` | byref |  | A loaded model to create the context from. |
+| `nCtx` | `long` | byval | 2048 | Context size in tokens. |
+| `nBatch` | `long` | byval | 512 | Batch size used for prompt decoding. |
 
 **Returns** `LlamaContext ptr` &mdash; A new LlamaContext pointer, or null on failure.
 
@@ -125,15 +123,13 @@ Computes the cosine similarity of two L2-normalized vectors.
 
   
 For normalized vectors this is the dot product. The result is meaningful only when both vectors were produced by the same embedding model/profile convention.  
-@param a First normalized vector.  
-@param b Second normalized vector.  
-@param n Number of elements in each vector.
 
-| Parameter | Type | Direction | Description |
-|---|---|---|---|
-| `byval` | `a as const single ptr` |  | byval |
-| `byval` | `b as const single ptr` |  | byval |
-| `byval` | `n as long` |  | byval |
+
+| Parameter | Type | Direction | Default | Description |
+|---|---|---|---|---|
+| `a` | `const single ptr` | byval |  | First normalized vector. |
+| `b` | `const single ptr` | byval |  | Second normalized vector. |
+| `n` | `long` | byval |  | Number of elements in each vector. |
 
 **Returns** `single` &mdash; The cosine similarity value.
 
@@ -254,13 +250,12 @@ Loads a GGUF model from a file path.
 
   
 Any previously loaded model owned by this object is freed first. On success the model and vocabulary handles become available through handle() and vocab(). On failure returns false and sets lastError().  
-@param path Path to the GGUF model file.  
-@param nGpuLayers Number of layers to offload to the GPU, or -1 to offload all layers.
 
-| Parameter | Type | Direction | Description |
-|---|---|---|---|
-| `byref` | `path as const string` |  | byref |
-| `byval` | `nGpuLayers as long = - 1` |  | byval |
+
+| Parameter | Type | Direction | Default | Description |
+|---|---|---|---|---|
+| `path` | `const string` | byref |  | Path to the GGUF model file. |
+| `nGpuLayers` | `long` | byval | - 1 | Number of layers to offload to the GPU, or -1 to offload all layers. |
 
 **Returns** `boolean` &mdash; True on success, false on failure.
 
@@ -276,11 +271,11 @@ Loads the default Raon model, downloading it first if it is missing.
 
   
 The model is stored at models/raon-1-nano-Q4_K_M.gguf. The download uses curl and requires network access. On failure returns false and sets lastError().  
-@param nGpuLayers Number of layers to offload to the GPU, or -1 to offload all layers.
 
-| Parameter | Type | Direction | Description |
-|---|---|---|---|
-| `byval` | `nGpuLayers as long = - 1` |  | byval |
+
+| Parameter | Type | Direction | Default | Description |
+|---|---|---|---|---|
+| `nGpuLayers` | `long` | byval | - 1 | Number of layers to offload to the GPU, or -1 to offload all layers. |
 
 **Returns** `boolean` &mdash; True on success, false on failure.
 
@@ -296,13 +291,12 @@ Creates a new one-shot context backed by this model.
 
   
 The returned context is heap-allocated and initialized; the caller must delete it when finished. On failure returns null and sets lastError() on this model to the context error.  
-@param nCtx Context size in tokens.  
-@param nBatch Batch size used for prompt decoding.
 
-| Parameter | Type | Direction | Description |
-|---|---|---|---|
-| `byval` | `nCtx as long = 2048` |  | byval |
-| `byval` | `nBatch as long = 512` |  | byval |
+
+| Parameter | Type | Direction | Default | Description |
+|---|---|---|---|---|
+| `nCtx` | `long` | byval | 2048 | Context size in tokens. |
+| `nBatch` | `long` | byval | 512 | Batch size used for prompt decoding. |
 
 **Returns** `LlamaContext ptr` &mdash; A new LlamaContext pointer, or null on failure.
 
@@ -396,15 +390,13 @@ Initializes this context from a loaded model.
 
   
 Any previously owned context is freed first. On failure returns false and sets lastError().  
-@param model A loaded model to create the context from.  
-@param nCtx Context size in tokens.  
-@param nBatch Batch size used for prompt decoding.
 
-| Parameter | Type | Direction | Description |
-|---|---|---|---|
-| `byref` | `model as LlamaModel` |  | byref |
-| `byval` | `nCtx as long = 2048` |  | byval |
-| `byval` | `nBatch as long = 512` |  | byval |
+
+| Parameter | Type | Direction | Default | Description |
+|---|---|---|---|---|
+| `model` | `LlamaModel` | byref |  | A loaded model to create the context from. |
+| `nCtx` | `long` | byval | 2048 | Context size in tokens. |
+| `nBatch` | `long` | byval | 512 | Batch size used for prompt decoding. |
 
 **Returns** `boolean` &mdash; True on success, false on failure.
 
@@ -420,19 +412,15 @@ Generates a one-shot assistant reply for a system and user prompt.
 
   
 Clears KV/memory before each call. The prompt is formatted with ChatML markers and an empty think block. Returns an empty string on failure; inspect lastError() to distinguish failure from an empty model reply.  
-@param systemPrompt System instruction for the turn.  
-@param userPrompt User message for the turn.  
-@param settings Sampling and grammar settings for generation.  
-@param maxTokens Maximum number of tokens to generate.  
-@param asciiOnly When true, non-ASCII characters are filtered from output.
 
-| Parameter | Type | Direction | Description |
-|---|---|---|---|
-| `byref` | `systemPrompt as const string` |  | byref |
-| `byref` | `userPrompt as const string` |  | byref |
-| `byref` | `settings as SamplerSettings` |  | byref |
-| `byval` | `maxTokens as long = 256` |  | byval |
-| `byval` | `asciiOnly as boolean = false` |  | byval |
+
+| Parameter | Type | Direction | Default | Description |
+|---|---|---|---|---|
+| `systemPrompt` | `const string` | byref |  | System instruction for the turn. |
+| `userPrompt` | `const string` | byref |  | User message for the turn. |
+| `settings` | `SamplerSettings` | byref |  | Sampling and grammar settings for generation. |
+| `maxTokens` | `long` | byval | 256 | Maximum number of tokens to generate. |
+| `asciiOnly` | `boolean` | byval | false | When true, non-ASCII characters are filtered from output. |
 
 **Returns** `string` &mdash; The assistant reply text, or an empty string on failure.
 
@@ -448,23 +436,17 @@ Generates a one-shot assistant reply and streams pieces to a callback.
 
   
 Behaves like ask() but invokes onToken for each generated text piece. Passing a null callback is equivalent to ask(). Returns an empty string on failure; inspect lastError() to distinguish failure from an empty model reply.  
-@param systemPrompt System instruction for the turn.  
-@param userPrompt User message for the turn.  
-@param settings Sampling and grammar settings for generation.  
-@param maxTokens Maximum number of tokens to generate.  
-@param asciiOnly When true, non-ASCII characters are filtered from output.  
-@param onToken Callback invoked for each generated text piece, or 0 for none.  
-@param userData Caller pointer forwarded to onToken.
 
-| Parameter | Type | Direction | Description |
-|---|---|---|---|
-| `byref` | `systemPrompt as const string` |  | byref |
-| `byref` | `userPrompt as const string` |  | byref |
-| `byref` | `settings as SamplerSettings` |  | byref |
-| `byval` | `maxTokens as long = 256` |  | byval |
-| `byval` | `asciiOnly as boolean = false` |  | byval |
-| `byval` | `onToken as TokenCallback = 0` |  | byval |
-| `byval` | `userData as any ptr = 0` |  | byval |
+
+| Parameter | Type | Direction | Default | Description |
+|---|---|---|---|---|
+| `systemPrompt` | `const string` | byref |  | System instruction for the turn. |
+| `userPrompt` | `const string` | byref |  | User message for the turn. |
+| `settings` | `SamplerSettings` | byref |  | Sampling and grammar settings for generation. |
+| `maxTokens` | `long` | byval | 256 | Maximum number of tokens to generate. |
+| `asciiOnly` | `boolean` | byval | false | When true, non-ASCII characters are filtered from output. |
+| `onToken` | `TokenCallback` | byval | 0 | Callback invoked for each generated text piece, or 0 for none. |
+| `userData` | `any ptr` | byval | 0 | Caller pointer forwarded to onToken. |
 
 **Returns** `string` &mdash; The assistant reply text, or an empty string on failure.
 
@@ -538,13 +520,10 @@ function decodePrompt(byval toks as llama_token ptr, byval nTok as long) returns
 
 Decodes a prompt token array into the context KV cache.
 
-@param toks Token array to decode.  
-@param nTok Number of tokens in the array.
-
-| Parameter | Type | Direction | Description |
-|---|---|---|---|
-| `byval` | `toks as llama_token ptr` |  | byval |
-| `byval` | `nTok as long` |  | byval |
+| Parameter | Type | Direction | Default | Description |
+|---|---|---|---|---|
+| `toks` | `llama_token ptr` | byval |  | Token array to decode. |
+| `nTok` | `long` | byval |  | Number of tokens in the array. |
 
 **Returns** `boolean` &mdash; True on success, false on decode failure.
 
@@ -597,19 +576,15 @@ Initializes a continuing chat on a loaded model.
 
   
 Creates the llama_context, stores the system prompt, and seeds the transcript with a system message. The system message is not decoded until the first generation. On failure returns false and sets lastError().  
-@param model A loaded model to create the chat context from.  
-@param systemPrompt System instruction that anchors the conversation.  
-@param ctxSize Context size in tokens.  
-@param nBatch Batch size used for prompt decoding.  
-@param reserveTokens Tokens reserved as generation headroom in the budget check.
 
-| Parameter | Type | Direction | Description |
-|---|---|---|---|
-| `byref` | `model as LlamaModel` |  | byref |
-| `byref` | `systemPrompt as const string` |  | byref |
-| `byval` | `ctxSize as long = 8192` |  | byval |
-| `byval` | `nBatch as long = 512` |  | byval |
-| `byval` | `reserveTokens as long = 256` |  | byval |
+
+| Parameter | Type | Direction | Default | Description |
+|---|---|---|---|---|
+| `model` | `LlamaModel` | byref |  | A loaded model to create the chat context from. |
+| `systemPrompt` | `const string` | byref |  | System instruction that anchors the conversation. |
+| `ctxSize` | `long` | byval | 8192 | Context size in tokens. |
+| `nBatch` | `long` | byval | 512 | Batch size used for prompt decoding. |
+| `reserveTokens` | `long` | byval | 256 | Tokens reserved as generation headroom in the budget check. |
 
 **Returns** `boolean` &mdash; True on success, false on failure.
 
@@ -625,17 +600,14 @@ Sends a user turn and generates an assistant reply.
 
   
 Appends the user message to the transcript, decodes the new delta, and generates a reply. On success appends the assistant reply and returns it with status() set to CHAT_OK. If the budget is exhausted, returns an empty string with status() CHAT_FULL. On error returns an empty or partial string with status() CHAT_FAILED; inspect lastError().  
-@param userText User message to append to the conversation.  
-@param settings Sampling and grammar settings for generation.  
-@param maxTokens Maximum number of tokens to generate.  
-@param asciiOnly When true, non-ASCII characters are filtered from output.
 
-| Parameter | Type | Direction | Description |
-|---|---|---|---|
-| `byref` | `userText as const string` |  | byref |
-| `byref` | `settings as SamplerSettings` |  | byref |
-| `byval` | `maxTokens as long = 256` |  | byval |
-| `byval` | `asciiOnly as boolean = false` |  | byval |
+
+| Parameter | Type | Direction | Default | Description |
+|---|---|---|---|---|
+| `userText` | `const string` | byref |  | User message to append to the conversation. |
+| `settings` | `SamplerSettings` | byref |  | Sampling and grammar settings for generation. |
+| `maxTokens` | `long` | byval | 256 | Maximum number of tokens to generate. |
+| `asciiOnly` | `boolean` | byval | false | When true, non-ASCII characters are filtered from output. |
 
 **Returns** `string` &mdash; The assistant reply text, or an empty string on refusal/failure.
 
@@ -651,21 +623,16 @@ Sends a user turn and streams the assistant reply pieces to a callback.
 
   
 Behaves like say() but invokes onToken for each generated text piece. Passing a null callback is equivalent to say().  
-@param userText User message to append to the conversation.  
-@param settings Sampling and grammar settings for generation.  
-@param maxTokens Maximum number of tokens to generate.  
-@param asciiOnly When true, non-ASCII characters are filtered from output.  
-@param onToken Callback invoked for each generated text piece, or 0 for none.  
-@param userData Caller pointer forwarded to onToken.
 
-| Parameter | Type | Direction | Description |
-|---|---|---|---|
-| `byref` | `userText as const string` |  | byref |
-| `byref` | `settings as SamplerSettings` |  | byref |
-| `byval` | `maxTokens as long = 256` |  | byval |
-| `byval` | `asciiOnly as boolean = false` |  | byval |
-| `byval` | `onToken as TokenCallback = 0` |  | byval |
-| `byval` | `userData as any ptr = 0` |  | byval |
+
+| Parameter | Type | Direction | Default | Description |
+|---|---|---|---|---|
+| `userText` | `const string` | byref |  | User message to append to the conversation. |
+| `settings` | `SamplerSettings` | byref |  | Sampling and grammar settings for generation. |
+| `maxTokens` | `long` | byval | 256 | Maximum number of tokens to generate. |
+| `asciiOnly` | `boolean` | byval | false | When true, non-ASCII characters are filtered from output. |
+| `onToken` | `TokenCallback` | byval | 0 | Callback invoked for each generated text piece, or 0 for none. |
+| `userData` | `any ptr` | byval | 0 | Caller pointer forwarded to onToken. |
 
 **Returns** `string` &mdash; The assistant reply text, or an empty string on refusal/failure.
 
@@ -741,11 +708,11 @@ Saves the KV state and token history to a llama.cpp session file.
 
   
 On success records the saved token count for lastSessionTokenCount(). On failure returns false and sets lastError().  
-@param path Destination file path for the session.
 
-| Parameter | Type | Direction | Description |
-|---|---|---|---|
-| `byref` | `path as const string` |  | byref |
+
+| Parameter | Type | Direction | Default | Description |
+|---|---|---|---|---|
+| `path` | `const string` | byref |  | Destination file path for the session. |
 
 **Returns** `boolean` &mdash; True on success, false on failure.
 
@@ -761,11 +728,11 @@ Loads KV state and token history from a llama.cpp session file.
 
   
 Restores the saved KV state, which includes the system prompt the session was saved with. A changed system prompt in code does not apply to a loaded session. Reconstruct the chat with the same system prompt and model before calling loadSession(). On failure returns false and sets lastError().  
-@param path Session file path to load.
 
-| Parameter | Type | Direction | Description |
-|---|---|---|---|
-| `byref` | `path as const string` |  | byref |
+
+| Parameter | Type | Direction | Default | Description |
+|---|---|---|---|---|
+| `path` | `const string` | byref |  | Session file path to load. |
 
 **Returns** `boolean` &mdash; True on success, false on failure.
 
@@ -803,11 +770,9 @@ function messageRole(byval index as long) returns(string)
 
 Returns the role of a transcript message.
 
-@param index Zero-based message index.
-
-| Parameter | Type | Direction | Description |
-|---|---|---|---|
-| `byval` | `index as long` |  | byval |
+| Parameter | Type | Direction | Default | Description |
+|---|---|---|---|---|
+| `index` | `long` | byval |  | Zero-based message index. |
 
 **Returns** `string` &mdash; The role string, or an empty string if the index is out of range.
 
@@ -821,11 +786,9 @@ function messageContent(byval index as long) returns(string)
 
 Returns the content of a transcript message.
 
-@param index Zero-based message index.
-
-| Parameter | Type | Direction | Description |
-|---|---|---|---|
-| `byval` | `index as long` |  | byval |
+| Parameter | Type | Direction | Default | Description |
+|---|---|---|---|---|
+| `index` | `long` | byval |  | Zero-based message index. |
 
 **Returns** `string` &mdash; The message content, or an empty string if the index is out of range.
 
@@ -841,13 +804,12 @@ Appends a message to the transcript without generating a reply.
 
   
 Used by tool runners to record tool responses. The message is stored in the transcript and will be included in the next prompt delta.  
-@param role Message role (for example user, assistant, or tool).  
-@param content Message text content.
 
-| Parameter | Type | Direction | Description |
-|---|---|---|---|
-| `byref` | `role as const string` |  | byref |
-| `byref` | `content as const string` |  | byref |
+
+| Parameter | Type | Direction | Default | Description |
+|---|---|---|---|---|
+| `role` | `const string` | byref |  | Message role (for example user, assistant, or tool). |
+| `content` | `const string` | byref |  | Message text content. |
 
 **Returns** `boolean` &mdash; True on success.
 
@@ -863,19 +825,15 @@ Generates an assistant reply from the current transcript without adding a user m
 
   
 Used by tool runners after appending a tool response message. On success appends the assistant reply to the transcript and sets status() to CHAT_OK. On budget exhaustion sets status() to CHAT_FULL. On error sets status() to CHAT_FAILED and sets lastError().  
-@param settings Sampling and grammar settings for generation.  
-@param maxTokens Maximum number of tokens to generate.  
-@param asciiOnly When true, non-ASCII characters are filtered from output.  
-@param onToken Callback invoked for each generated text piece, or 0 for none.  
-@param userData Caller pointer forwarded to onToken.
 
-| Parameter | Type | Direction | Description |
-|---|---|---|---|
-| `byref` | `settings as SamplerSettings` |  | byref |
-| `byval` | `maxTokens as long = 256` |  | byval |
-| `byval` | `asciiOnly as boolean = false` |  | byval |
-| `byval` | `onToken as TokenCallback = 0` |  | byval |
-| `byval` | `userData as any ptr = 0` |  | byval |
+
+| Parameter | Type | Direction | Default | Description |
+|---|---|---|---|---|
+| `settings` | `SamplerSettings` | byref |  | Sampling and grammar settings for generation. |
+| `maxTokens` | `long` | byval | 256 | Maximum number of tokens to generate. |
+| `asciiOnly` | `boolean` | byval | false | When true, non-ASCII characters are filtered from output. |
+| `onToken` | `TokenCallback` | byval | 0 | Callback invoked for each generated text piece, or 0 for none. |
+| `userData` | `any ptr` | byval | 0 | Caller pointer forwarded to onToken. |
 
 **Returns** `string` &mdash; The assistant reply text, or an empty string on refusal/failure.
 
@@ -925,11 +883,9 @@ function ensureMsgCap(byval need as long)
 
 Ensures the transcript arrays can hold the requested number of messages.
 
-@param need Required message capacity.
-
-| Parameter | Type | Direction | Description |
-|---|---|---|---|
-| `byval` | `need as long` |  | byval |
+| Parameter | Type | Direction | Default | Description |
+|---|---|---|---|---|
+| `need` | `long` | byval |  | Required message capacity. |
 
 <sub>inc/llama_fb.bi:522</sub>
 
@@ -941,11 +897,9 @@ function ensureTokCap(byval need as long)
 
 Ensures the token history array can hold the requested number of tokens.
 
-@param need Required token capacity.
-
-| Parameter | Type | Direction | Description |
-|---|---|---|---|
-| `byval` | `need as long` |  | byval |
+| Parameter | Type | Direction | Default | Description |
+|---|---|---|---|---|
+| `need` | `long` | byval |  | Required token capacity. |
 
 <sub>inc/llama_fb.bi:525</sub>
 
@@ -969,15 +923,11 @@ function tokenizeText(byref text as const string, byval addSpecial as boolean, b
 
 Tokenizes text into a newly allocated token array.
 
-@param text Text to tokenize.  
-@param addSpecial Whether to add special tokens during tokenization.  
-@param outCount Receives the number of tokens produced.
-
-| Parameter | Type | Direction | Description |
-|---|---|---|---|
-| `byref` | `text as const string` |  | byref |
-| `byval` | `addSpecial as boolean` |  | byval |
-| `byref` | `outCount as long` |  | byref |
+| Parameter | Type | Direction | Default | Description |
+|---|---|---|---|---|
+| `text` | `const string` | byref |  | Text to tokenize. |
+| `addSpecial` | `boolean` | byval |  | Whether to add special tokens during tokenization. |
+| `outCount` | `long` | byref |  | Receives the number of tokens produced. |
 
 **Returns** `llama_token ptr` &mdash; A newly allocated token array, or null on failure.
 
@@ -991,15 +941,11 @@ function decodeTokens(byval toks as llama_token ptr, byval nTok as long, byval s
 
 Decodes tokens into the chat context starting at a KV position.
 
-@param toks Token array to decode.  
-@param nTok Number of tokens to decode.  
-@param startPos KV position of the first token.
-
-| Parameter | Type | Direction | Description |
-|---|---|---|---|
-| `byval` | `toks as llama_token ptr` |  | byval |
-| `byval` | `nTok as long` |  | byval |
-| `byval` | `startPos as long` |  | byval |
+| Parameter | Type | Direction | Default | Description |
+|---|---|---|---|---|
+| `toks` | `llama_token ptr` | byval |  | Token array to decode. |
+| `nTok` | `long` | byval |  | Number of tokens to decode. |
+| `startPos` | `long` | byval |  | KV position of the first token. |
 
 **Returns** `boolean` &mdash; True on success, false on decode failure.
 
@@ -1013,21 +959,14 @@ function generate(byref settings as SamplerSettings, byval maxTokens as long, by
 
 Runs the token generation loop and accumulates the reply text.
 
-@param settings Sampling and grammar settings for generation.  
-@param maxTokens Maximum number of tokens to generate.  
-@param asciiOnly When true, non-ASCII characters are filtered from output.  
-@param onToken Callback invoked for each generated text piece, or 0 for none.  
-@param userData Caller pointer forwarded to onToken.  
-@param outText Receives the generated reply text.
-
-| Parameter | Type | Direction | Description |
-|---|---|---|---|
-| `byref` | `settings as SamplerSettings` |  | byref |
-| `byval` | `maxTokens as long` |  | byval |
-| `byval` | `asciiOnly as boolean` |  | byval |
-| `byval` | `onToken as TokenCallback` |  | byval |
-| `byval` | `userData as any ptr` |  | byval |
-| `byref` | `outText as string` |  | byref |
+| Parameter | Type | Direction | Default | Description |
+|---|---|---|---|---|
+| `settings` | `SamplerSettings` | byref |  | Sampling and grammar settings for generation. |
+| `maxTokens` | `long` | byval |  | Maximum number of tokens to generate. |
+| `asciiOnly` | `boolean` | byval |  | When true, non-ASCII characters are filtered from output. |
+| `onToken` | `TokenCallback` | byval |  | Callback invoked for each generated text piece, or 0 for none. |
+| `userData` | `any ptr` | byval |  | Caller pointer forwarded to onToken. |
+| `outText` | `string` | byref |  | Receives the generated reply text. |
 
 **Returns** `boolean` &mdash; True on success, false on decode/generation failure.
 
@@ -1088,15 +1027,13 @@ Loads an embedding model file and creates its embedding context.
 
   
 Applies the selected profile (pooling, context size, tokenization, and prefixes) before creating the context. On failure returns false and sets lastError().  
-@param path Path to the GGUF embedding model file.  
-@param profileKind Embedding profile to apply.  
-@param nGpuLayers Number of layers to offload to the GPU, or -1 to offload all layers.
 
-| Parameter | Type | Direction | Description |
-|---|---|---|---|
-| `byref` | `path as const string` |  | byref |
-| `byval` | `profileKind as EmbedProfileKind` |  | byval |
-| `byval` | `nGpuLayers as long = - 1` |  | byval |
+
+| Parameter | Type | Direction | Default | Description |
+|---|---|---|---|---|
+| `path` | `const string` | byref |  | Path to the GGUF embedding model file. |
+| `profileKind` | `EmbedProfileKind` | byval |  | Embedding profile to apply. |
+| `nGpuLayers` | `long` | byval | - 1 | Number of layers to offload to the GPU, or -1 to offload all layers. |
 
 **Returns** `boolean` &mdash; True on success, false on failure.
 
@@ -1112,11 +1049,11 @@ Loads the default Qwen3 embedding model, downloading it if missing.
 
   
 Uses the qwen3 profile (EMBED_QWEN3). The model is stored under models/ and downloaded with curl when absent. On failure returns false and sets lastError().  
-@param nGpuLayers Number of layers to offload to the GPU, or -1 to offload all layers.
 
-| Parameter | Type | Direction | Description |
-|---|---|---|---|
-| `byval` | `nGpuLayers as long = - 1` |  | byval |
+
+| Parameter | Type | Direction | Default | Description |
+|---|---|---|---|---|
+| `nGpuLayers` | `long` | byval | - 1 | Number of layers to offload to the GPU, or -1 to offload all layers. |
 
 **Returns** `boolean` &mdash; True on success, false on failure.
 
@@ -1132,11 +1069,11 @@ Loads the default Nomic embedding model, downloading it if missing.
 
   
 Uses the nomic profile (EMBED_NOMIC). The model is stored under models/ and downloaded with curl when absent. On failure returns false and sets lastError().  
-@param nGpuLayers Number of layers to offload to the GPU, or -1 to offload all layers.
 
-| Parameter | Type | Direction | Description |
-|---|---|---|---|
-| `byval` | `nGpuLayers as long = - 1` |  | byval |
+
+| Parameter | Type | Direction | Default | Description |
+|---|---|---|---|---|
+| `nGpuLayers` | `long` | byval | - 1 | Number of layers to offload to the GPU, or -1 to offload all layers. |
 
 **Returns** `boolean` &mdash; True on success, false on failure.
 
@@ -1152,11 +1089,11 @@ Embeds a document text and returns a newly allocated vector.
 
   
 Applies the profile's document prefix, computes the embedding, and L2 normalizes it. The returned vector has embeddingSize() elements and must be freed by the caller with deallocate(). On failure returns null and sets lastError().  
-@param text Document text to embed.
 
-| Parameter | Type | Direction | Description |
-|---|---|---|---|
-| `byref` | `text as const string` |  | byref |
+
+| Parameter | Type | Direction | Default | Description |
+|---|---|---|---|---|
+| `text` | `const string` | byref |  | Document text to embed. |
 
 **Returns** `single ptr` &mdash; A newly allocated normalized vector, or null on failure.
 
@@ -1172,11 +1109,11 @@ Embeds a query text and returns a newly allocated vector.
 
   
 Applies the profile's query prefix, computes the embedding, and L2 normalizes it. The returned vector has embeddingSize() elements and must be freed by the caller with deallocate(). On failure returns null and sets lastError(). Do not compare query vectors with document vectors produced by a different profile or embedding convention.  
-@param text Query text to embed.
 
-| Parameter | Type | Direction | Description |
-|---|---|---|---|
-| `byref` | `text as const string` |  | byref |
+
+| Parameter | Type | Direction | Default | Description |
+|---|---|---|---|---|
+| `text` | `const string` | byref |  | Query text to embed. |
 
 **Returns** `single ptr` &mdash; A newly allocated normalized vector, or null on failure.
 
@@ -1192,13 +1129,12 @@ Embeds a document text into a caller-provided buffer.
 
   
 Applies the profile's document prefix and writes an L2-normalized vector. On failure returns false and sets lastError().  
-@param text Document text to embed.  
-@param outVec Caller-allocated buffer that holds at least embeddingSize() singles.
 
-| Parameter | Type | Direction | Description |
-|---|---|---|---|
-| `byref` | `text as const string` |  | byref |
-| `byval` | `outVec as single ptr` |  | byval |
+
+| Parameter | Type | Direction | Default | Description |
+|---|---|---|---|---|
+| `text` | `const string` | byref |  | Document text to embed. |
+| `outVec` | `single ptr` | byval |  | Caller-allocated buffer that holds at least embeddingSize() singles. |
 
 **Returns** `boolean` &mdash; True on success, false on failure.
 
@@ -1214,13 +1150,12 @@ Embeds a query text into a caller-provided buffer.
 
   
 Applies the profile's query prefix and writes an L2-normalized vector. On failure returns false and sets lastError().  
-@param text Query text to embed.  
-@param outVec Caller-allocated buffer that holds at least embeddingSize() singles.
 
-| Parameter | Type | Direction | Description |
-|---|---|---|---|
-| `byref` | `text as const string` |  | byref |
-| `byval` | `outVec as single ptr` |  | byval |
+
+| Parameter | Type | Direction | Default | Description |
+|---|---|---|---|---|
+| `text` | `const string` | byref |  | Query text to embed. |
+| `outVec` | `single ptr` | byval |  | Caller-allocated buffer that holds at least embeddingSize() singles. |
 
 **Returns** `boolean` &mdash; True on success, false on failure.
 
@@ -1306,13 +1241,10 @@ function embedOne(byref text as const string, byval outVec as single ptr) return
 
 Computes an embedding for prepared text into a caller buffer.
 
-@param text Prefixed text to embed.  
-@param outVec Caller-allocated buffer that holds at least embeddingSize() singles.
-
-| Parameter | Type | Direction | Description |
-|---|---|---|---|
-| `byref` | `text as const string` |  | byref |
-| `byval` | `outVec as single ptr` |  | byval |
+| Parameter | Type | Direction | Default | Description |
+|---|---|---|---|---|
+| `text` | `const string` | byref |  | Prefixed text to embed. |
+| `outVec` | `single ptr` | byval |  | Caller-allocated buffer that holds at least embeddingSize() singles. |
 
 **Returns** `boolean` &mdash; True on success, false on failure.
 
@@ -1401,19 +1333,15 @@ Registers a tool definition and handler.
 
   
 On failure returns false and sets lastError() (for example when handler is null).  
-@param toolName Tool name the model will call.  
-@param description Human-readable description of the tool.  
-@param paramsJson JSON schema object string for the tool parameters.  
-@param handler Function to invoke when the tool is dispatched.  
-@param userData Caller pointer forwarded to the handler.
 
-| Parameter | Type | Direction | Description |
-|---|---|---|---|
-| `byref` | `toolName as const string` |  | byref |
-| `byref` | `description as const string` |  | byref |
-| `byref` | `paramsJson as const string` |  | byref |
-| `byval` | `handler as LlamaToolHandler` |  | byval |
-| `byval` | `userData as any ptr = 0` |  | byval |
+
+| Parameter | Type | Direction | Default | Description |
+|---|---|---|---|---|
+| `toolName` | `const string` | byref |  | Tool name the model will call. |
+| `description` | `const string` | byref |  | Human-readable description of the tool. |
+| `paramsJson` | `const string` | byref |  | JSON schema object string for the tool parameters. |
+| `handler` | `LlamaToolHandler` | byval |  | Function to invoke when the tool is dispatched. |
+| `userData` | `any ptr` | byval | 0 | Caller pointer forwarded to the handler. |
 
 **Returns** `boolean` &mdash; True on success, false on failure.
 
@@ -1469,11 +1397,11 @@ Parses a tool call from model output.
 
   
 Tries the tag format first (<tool_call> / <function=name> / parameter blocks) and falls back to a JSON object with name and arguments fields. Returns a LlamaToolCall with ok set to false when no call can be parsed.  
-@param modelOutput Raw model output text to inspect.
 
-| Parameter | Type | Direction | Description |
-|---|---|---|---|
-| `byref` | `modelOutput as const string` |  | byref |
+
+| Parameter | Type | Direction | Default | Description |
+|---|---|---|---|---|
+| `modelOutput` | `const string` | byref |  | Raw model output text to inspect. |
 
 **Returns** `LlamaToolCall` &mdash; The parsed tool call result.
 
@@ -1489,11 +1417,11 @@ Dispatches a parsed tool call to the matching registered handler.
 
   
 Runs the handler by name and returns its result string. For an invalid call, unknown tool, or missing handler, returns an error string and sets lastError() without ending the program.  
-@param tc Parsed tool call to dispatch.
 
-| Parameter | Type | Direction | Description |
-|---|---|---|---|
-| `byref` | `tc as const LlamaToolCall` |  | byref |
+
+| Parameter | Type | Direction | Default | Description |
+|---|---|---|---|---|
+| `tc` | `const LlamaToolCall` | byref |  | Parsed tool call to dispatch. |
 
 **Returns** `string` &mdash; The handler result, or an error string.
 
@@ -1509,19 +1437,15 @@ Runs a tool-call loop on a chat until a non-tool reply is produced.
 
   
 Parses the latest assistant reply in the chat. When it is a tool call, the call is dispatched, the tool result is appended to the chat as a user message containing a <tool_response> block, and a new assistant reply is generated. The loop stops when the reply is not a tool call, when maxRounds is reached, or when chat status becomes CHAT_FULL or CHAT_FAILED. Returns the final assistant text.  
-@param chat Chat session to drive. The last assistant message is inspected first.  
-@param settings Sampling and grammar settings for generation.  
-@param maxTokens Maximum number of tokens to generate per reply.  
-@param maxRounds Maximum number of tool dispatch rounds.  
-@param asciiOnly When true, non-ASCII characters are filtered from output.
 
-| Parameter | Type | Direction | Description |
-|---|---|---|---|
-| `byref` | `chat as LlamaChat` |  | byref |
-| `byref` | `settings as SamplerSettings` |  | byref |
-| `byval` | `maxTokens as long = 256` |  | byval |
-| `byval` | `maxRounds as long = 4` |  | byval |
-| `byval` | `asciiOnly as boolean = false` |  | byval |
+
+| Parameter | Type | Direction | Default | Description |
+|---|---|---|---|---|
+| `chat` | `LlamaChat` | byref |  | Chat session to drive. The last assistant message is inspected first. |
+| `settings` | `SamplerSettings` | byref |  | Sampling and grammar settings for generation. |
+| `maxTokens` | `long` | byval | 256 | Maximum number of tokens to generate per reply. |
+| `maxRounds` | `long` | byval | 4 | Maximum number of tool dispatch rounds. |
+| `asciiOnly` | `boolean` | byval | false | When true, non-ASCII characters are filtered from output. |
 
 **Returns** `string` &mdash; The final assistant reply text.
 
@@ -1547,11 +1471,9 @@ function ensureCap(byval need as long)
 
 Ensures the tool definition array can hold the requested number of tools.
 
-@param need Required tool capacity.
-
-| Parameter | Type | Direction | Description |
-|---|---|---|---|
-| `byval` | `need as long` |  | byval |
+| Parameter | Type | Direction | Default | Description |
+|---|---|---|---|---|
+| `need` | `long` | byval |  | Required tool capacity. |
 
 <sub>inc/llama_fb.bi:841</sub>
 
