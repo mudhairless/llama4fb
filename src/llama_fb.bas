@@ -951,6 +951,51 @@ public function LlamaChat.lastSessionTokenCount() as long
 end function
 
 '' ------------------------------------------------------------
+'' Embedding
+'' ------------------------------------------------------------
+
+public constructor Embedding()
+    this.data = 0
+    this.count = 0
+end constructor
+
+public constructor Embedding(byref other as const Embedding)
+    this.data = 0
+    this.count = 0
+    if other.data <> 0 andalso other.count > 0 then
+        this.data = callocate(other.count * sizeof(single))
+        if this.data <> 0 then
+            memcpy(this.data, other.data, other.count * sizeof(single))
+            this.count = other.count
+        end if
+    end if
+end constructor
+
+public destructor Embedding()
+    if this.data <> 0 then
+        deallocate(this.data)
+        this.data = 0
+    end if
+    this.count = 0
+end destructor
+
+public operator Embedding.let(byref other as const Embedding)
+    if @this = @other then exit operator
+    if this.data <> 0 then
+        deallocate(this.data)
+        this.data = 0
+    end if
+    this.count = 0
+    if other.data <> 0 andalso other.count > 0 then
+        this.data = callocate(other.count * sizeof(single))
+        if this.data <> 0 then
+            memcpy(this.data, other.data, other.count * sizeof(single))
+            this.count = other.count
+        end if
+    end if
+end operator
+
+'' ------------------------------------------------------------
 '' LlamaEmbedder
 '' ------------------------------------------------------------
 
@@ -1244,38 +1289,54 @@ public function LlamaEmbedder.embedQueryTo(byref text as const string, byval out
     return this.embedOne(s, outVec)
 end function
 
-public function LlamaEmbedder.embedDocument(byref text as const string) as single ptr
+public function LlamaEmbedder.embedDocument(byref text as const string) as Embedding
+    dim out as Embedding
     if _nEmbd <= 0 then
         _err = "Embedder is not initialized"
-        return 0
+        function = out
+        exit function
     end if
     dim v as single ptr = callocate(_nEmbd * sizeof(single))
     if v = 0 then
         _err = "Out of memory allocating embedding vector"
-        return 0
+        function = out
+        exit function
     end if
     if this.embedDocumentTo(text, v) = false then
         deallocate(v)
-        return 0
+        function = out
+        exit function
     end if
-    return v
+    out.data = v
+    out.count = _nEmbd
+    function = out
+    out.data = 0
+    out.count = 0
 end function
 
-public function LlamaEmbedder.embedQuery(byref text as const string) as single ptr
+public function LlamaEmbedder.embedQuery(byref text as const string) as Embedding
+    dim out as Embedding
     if _nEmbd <= 0 then
         _err = "Embedder is not initialized"
-        return 0
+        function = out
+        exit function
     end if
     dim v as single ptr = callocate(_nEmbd * sizeof(single))
     if v = 0 then
         _err = "Out of memory allocating embedding vector"
-        return 0
+        function = out
+        exit function
     end if
     if this.embedQueryTo(text, v) = false then
         deallocate(v)
-        return 0
+        function = out
+        exit function
     end if
-    return v
+    out.data = v
+    out.count = _nEmbd
+    function = out
+    out.data = 0
+    out.count = 0
 end function
 
 public function cosine(byval a as const single ptr, byval b as const single ptr, byval n as long) as single
@@ -1284,6 +1345,12 @@ public function cosine(byval a as const single ptr, byval b as const single ptr,
         s += cdbl(a[i]) * cdbl(b[i])
     next
     return csng(s)
+end function
+
+public function cosine(byref a as const Embedding, byref b as const Embedding) as single
+    if a.data = 0 orelse b.data = 0 then return 0.0f
+    if a.count <> b.count then return 0.0f
+    return cosine(a.data, b.data, a.count)
 end function
 
 '' ------------------------------------------------------------

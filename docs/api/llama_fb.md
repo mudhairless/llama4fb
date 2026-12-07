@@ -1,8 +1,8 @@
 # FreeBASIC documentation
 
 **Project:** llama_fb  
-**Generated:** 12-07-2026 17:27:04 by fbdoc 1.1.0  
-**Parts:** 12 | **Members:** 147
+**Generated:** 12-07-2026 17:45:43 by fbdoc 1.1.0  
+**Parts:** 13 | **Members:** 154
 
 ## Contents
 
@@ -14,6 +14,7 @@
 - [Type LlamaModel](#type-llamamodel)
 - [Type LlamaContextObj](#type-llamacontextobj)
 - [Type LlamaChat](#type-llamachat)
+- [Type Embedding](#type-embedding)
 - [Type LlamaEmbedder](#type-llamaembedder)
 - [Type LlamaToolDef](#type-llamatooldef)
 - [Type LlamaToolCall](#type-llamatoolcall)
@@ -52,24 +53,33 @@ The caller must delete the returned context. On failure returns null; the model'
 ### cosine
 
 ```freebasic
-function cosine(byval a as const single ptr, byval b as const single ptr, byval n as long) returns(single)
+function cosine()
 ```
 
 Computes the cosine similarity of two L2-normalized vectors.
 
   
 For normalized vectors this is the dot product. The result is meaningful only when both vectors were produced by the same embedding model/profile convention.  
+@param a First normalized vector.  
+@param b Second normalized vector.  
+@param n Number of elements in each vector.
 
+<sub>inc/llama_fb.bi:735</sub>
 
-| Parameter | Type | Direction | Default | Description |
-|---|---|---|---|---|
-| `a` | `const single ptr` | byval |  | First normalized vector. |
-| `b` | `const single ptr` | byval |  | Second normalized vector. |
-| `n` | `long` | byval |  | Number of elements in each vector. |
+### cosine
 
-**Returns** `single` &mdash; The cosine similarity value.
+```freebasic
+function cosine()
+```
 
-<sub>inc/llama_fb.bi:710</sub>
+Computes the cosine similarity of two embeddings.
+
+  
+Both embeddings must be L2-normalized and produced by the same model/profile convention. Returns 0 when either embedding is empty or the counts differ.  
+@param a First embedding.  
+@param b Second embedding.
+
+<sub>inc/llama_fb.bi:744</sub>
 
 ### Fields and constants
 
@@ -938,9 +948,80 @@ Runs the token generation loop and accumulates the reply text.
 
 ---
 
+## Type Embedding
+
+`inc/llama_fb.bi:566` &middot; package `llama_fb`
+
+Owns a contiguous embedding vector returned by the embedder.
+
+  
+An Embedding owns its buffer and releases it at scope exit. Assignment and initialization copy the values, never the pointer. The empty value (data = 0, count = 0) is the failure result and is safe to hold.  
+
+
+### constructor
+
+```freebasic
+function constructor()
+```
+
+Constructs an empty embedding (data = 0, count = 0).
+
+<sub>inc/llama_fb.bi:573</sub>
+
+### constructor
+
+```freebasic
+function constructor(byref other as const Embedding)
+```
+
+Constructs a deep copy of another embedding.
+
+| Parameter | Type | Direction | Default | Description |
+|---|---|---|---|---|
+| `other` | `const Embedding` | byref |  | Embedding to copy. |
+
+<sub>inc/llama_fb.bi:576</sub>
+
+### destructor
+
+```freebasic
+function destructor()
+```
+
+Releases the owned buffer when it is not null.
+
+<sub>inc/llama_fb.bi:578</sub>
+
+### let
+
+```freebasic
+function let(byref other as const Embedding)
+```
+
+Copies values from another embedding, replacing the current buffer.
+
+  
+Frees the current buffer before copying. Safe under self-assignment.  
+
+
+| Parameter | Type | Direction | Default | Description |
+|---|---|---|---|---|
+| `other` | `const Embedding` | byref |  | Embedding to copy. |
+
+<sub>inc/llama_fb.bi:583</sub>
+
+### Fields and constants
+
+| Name | Type | Kind | Description |
+|---|---|---|---|
+| `data` | `single ptr` | variable | Pointer to the owned buffer of single values. |
+| `count` | `long` | variable | Number of single values in the buffer. |
+
+---
+
 ## Type LlamaEmbedder
 
-`inc/llama_fb.bi:569` &middot; package `llama_fb`
+`inc/llama_fb.bi:594` &middot; package `llama_fb`
 
 Computes text embeddings with a loaded GGUF embedding model.
 
@@ -956,7 +1037,7 @@ function destructor()
 
 Destroys the embedder and frees the owned context and model.
 
-<sub>inc/llama_fb.bi:575</sub>
+<sub>inc/llama_fb.bi:600</sub>
 
 ### load
 
@@ -978,7 +1059,7 @@ Applies the selected profile (pooling, context size, tokenization, and prefixes)
 
 **Returns** `boolean` &mdash; True on success, false on failure.
 
-<sub>inc/llama_fb.bi:586</sub>
+<sub>inc/llama_fb.bi:611</sub>
 
 ### loadQwen3Default
 
@@ -998,7 +1079,7 @@ Uses the qwen3 profile (EMBED_QWEN3). The model is stored under models/ and down
 
 **Returns** `boolean` &mdash; True on success, false on failure.
 
-<sub>inc/llama_fb.bi:595</sub>
+<sub>inc/llama_fb.bi:620</sub>
 
 ### loadNomicDefault
 
@@ -1018,47 +1099,47 @@ Uses the nomic profile (EMBED_NOMIC). The model is stored under models/ and down
 
 **Returns** `boolean` &mdash; True on success, false on failure.
 
-<sub>inc/llama_fb.bi:604</sub>
+<sub>inc/llama_fb.bi:629</sub>
 
 ### embedDocument
 
 ```freebasic
-function embedDocument(byref text as const string) returns(single ptr)
+function embedDocument(byref text as const string) returns(Embedding)
 ```
 
-Embeds a document text and returns a newly allocated vector.
+Embeds a document text and returns an owning embedding.
 
   
-Applies the profile's document prefix, computes the embedding, and L2 normalizes it. The returned vector has embeddingSize() elements and must be freed by the caller with deallocate(). On failure returns null and sets lastError().  
+Applies the profile's document prefix, computes the embedding, and L2 normalizes it. The returned Embedding owns its buffer and releases it at scope exit. On failure returns an empty Embedding (data = 0, count = 0) and sets lastError().  
 
 
 | Parameter | Type | Direction | Default | Description |
 |---|---|---|---|---|
 | `text` | `const string` | byref |  | Document text to embed. |
 
-**Returns** `single ptr` &mdash; A newly allocated normalized vector, or null on failure.
+**Returns** `Embedding` &mdash; An owning embedding, or an empty embedding on failure.
 
-<sub>inc/llama_fb.bi:614</sub>
+<sub>inc/llama_fb.bi:639</sub>
 
 ### embedQuery
 
 ```freebasic
-function embedQuery(byref text as const string) returns(single ptr)
+function embedQuery(byref text as const string) returns(Embedding)
 ```
 
-Embeds a query text and returns a newly allocated vector.
+Embeds a query text and returns an owning embedding.
 
   
-Applies the profile's query prefix, computes the embedding, and L2 normalizes it. The returned vector has embeddingSize() elements and must be freed by the caller with deallocate(). On failure returns null and sets lastError(). Do not compare query vectors with document vectors produced by a different profile or embedding convention.  
+Applies the profile's query prefix, computes the embedding, and L2 normalizes it. The returned Embedding owns its buffer and releases it at scope exit. On failure returns an empty Embedding (data = 0, count = 0) and sets lastError(). Do not compare query vectors with document vectors produced by a different profile or embedding convention.  
 
 
 | Parameter | Type | Direction | Default | Description |
 |---|---|---|---|---|
 | `text` | `const string` | byref |  | Query text to embed. |
 
-**Returns** `single ptr` &mdash; A newly allocated normalized vector, or null on failure.
+**Returns** `Embedding` &mdash; An owning embedding, or an empty embedding on failure.
 
-<sub>inc/llama_fb.bi:625</sub>
+<sub>inc/llama_fb.bi:650</sub>
 
 ### embedDocumentTo
 
@@ -1079,7 +1160,7 @@ Applies the profile's document prefix and writes an L2-normalized vector. On fai
 
 **Returns** `boolean` &mdash; True on success, false on failure.
 
-<sub>inc/llama_fb.bi:634</sub>
+<sub>inc/llama_fb.bi:659</sub>
 
 ### embedQueryTo
 
@@ -1100,7 +1181,7 @@ Applies the profile's query prefix and writes an L2-normalized vector. On failur
 
 **Returns** `boolean` &mdash; True on success, false on failure.
 
-<sub>inc/llama_fb.bi:643</sub>
+<sub>inc/llama_fb.bi:668</sub>
 
 ### lastError
 
@@ -1112,7 +1193,7 @@ Returns the last error message recorded by this embedder.
 
 **Returns** `string` &mdash; The error string, or an empty string when no error is recorded.
 
-<sub>inc/llama_fb.bi:647</sub>
+<sub>inc/llama_fb.bi:672</sub>
 
 ### embeddingSize
 
@@ -1124,7 +1205,7 @@ Returns the embedding vector dimension.
 
 **Returns** `long` &mdash; The number of single values in each embedding vector.
 
-<sub>inc/llama_fb.bi:651</sub>
+<sub>inc/llama_fb.bi:676</sub>
 
 ### handle
 
@@ -1136,7 +1217,7 @@ Returns the underlying llama_context handle.
 
 **Returns** `llama_context ptr` &mdash; The raw context pointer, or null if not initialized.
 
-<sub>inc/llama_fb.bi:655</sub>
+<sub>inc/llama_fb.bi:680</sub>
 
 ### model
 
@@ -1148,7 +1229,7 @@ Returns the underlying llama_model handle.
 
 **Returns** `llama_model ptr` &mdash; The raw model pointer, or null if not loaded.
 
-<sub>inc/llama_fb.bi:659</sub>
+<sub>inc/llama_fb.bi:684</sub>
 
 ### vocab
 
@@ -1160,7 +1241,7 @@ Returns the vocabulary associated with the embedding model.
 
 **Returns** `const llama_vocab ptr` &mdash; The raw vocabulary pointer, or null if not loaded.
 
-<sub>inc/llama_fb.bi:663</sub>
+<sub>inc/llama_fb.bi:688</sub>
 
 ### profile
 
@@ -1172,7 +1253,7 @@ Returns the active embedding profile.
 
 **Returns** `EmbedProfileKind` &mdash; The selected EmbedProfileKind value.
 
-<sub>inc/llama_fb.bi:667</sub>
+<sub>inc/llama_fb.bi:692</sub>
 
 ### embedOne
 
@@ -1189,7 +1270,7 @@ Computes an embedding for prepared text into a caller buffer.
 
 **Returns** `boolean` &mdash; True on success, false on failure.
 
-<sub>inc/llama_fb.bi:699</sub>
+<sub>inc/llama_fb.bi:724</sub>
 
 ### Fields and constants
 
@@ -1211,7 +1292,7 @@ Computes an embedding for prepared text into a caller buffer.
 
 ## Type LlamaToolDef
 
-`inc/llama_fb.bi:730` &middot; package `llama_fb`
+`inc/llama_fb.bi:764` &middot; package `llama_fb`
 
 Describes one registered tool and its handler.
 
@@ -1229,7 +1310,7 @@ Describes one registered tool and its handler.
 
 ## Type LlamaToolCall
 
-`inc/llama_fb.bi:744` &middot; package `llama_fb`
+`inc/llama_fb.bi:778` &middot; package `llama_fb`
 
 Parsed tool call extracted from model output.
 
@@ -1246,7 +1327,7 @@ Parsed tool call extracted from model output.
 
 ## Type LlamaTools
 
-`inc/llama_fb.bi:761` &middot; package `llama_fb`
+`inc/llama_fb.bi:795` &middot; package `llama_fb`
 
 Registers tool handlers and runs a parse/dispatch tool loop.
 
@@ -1262,7 +1343,7 @@ function destructor()
 
 Destroys the tool registry and frees its storage.
 
-<sub>inc/llama_fb.bi:767</sub>
+<sub>inc/llama_fb.bi:801</sub>
 
 ### add
 
@@ -1286,7 +1367,7 @@ On failure returns false and sets lastError() (for example when handler is null)
 
 **Returns** `boolean` &mdash; True on success, false on failure.
 
-<sub>inc/llama_fb.bi:779</sub>
+<sub>inc/llama_fb.bi:813</sub>
 
 ### count
 
@@ -1298,7 +1379,7 @@ Returns the number of registered tools.
 
 **Returns** `long` &mdash; The registered tool count.
 
-<sub>inc/llama_fb.bi:783</sub>
+<sub>inc/llama_fb.bi:817</sub>
 
 ### lastError
 
@@ -1310,7 +1391,7 @@ Returns the last error message recorded by this tool registry.
 
 **Returns** `string` &mdash; The error string, or an empty string when no error is recorded.
 
-<sub>inc/llama_fb.bi:787</sub>
+<sub>inc/llama_fb.bi:821</sub>
 
 ### definitionsJson
 
@@ -1326,7 +1407,7 @@ The array is suitable for prompt injection. Each entry contains the tool name, d
 
 **Returns** `string` &mdash; A JSON array string, or "[]" when no tools are registered.
 
-<sub>inc/llama_fb.bi:794</sub>
+<sub>inc/llama_fb.bi:828</sub>
 
 ### parseToolCall
 
@@ -1346,7 +1427,7 @@ Tries the tag format first (<tool_call> / <function=name> / parameter blocks) an
 
 **Returns** `LlamaToolCall` &mdash; The parsed tool call result.
 
-<sub>inc/llama_fb.bi:803</sub>
+<sub>inc/llama_fb.bi:837</sub>
 
 ### dispatch
 
@@ -1366,7 +1447,7 @@ Runs the handler by name and returns its result string. For an invalid call, unk
 
 **Returns** `string` &mdash; The handler result, or an error string.
 
-<sub>inc/llama_fb.bi:812</sub>
+<sub>inc/llama_fb.bi:846</sub>
 
 ### runTools
 
@@ -1390,7 +1471,7 @@ Parses the latest assistant reply in the chat. When it is a tool call, the call 
 
 **Returns** `string` &mdash; The final assistant reply text.
 
-<sub>inc/llama_fb.bi:828</sub>
+<sub>inc/llama_fb.bi:862</sub>
 
 ### lastToolCallCount
 
@@ -1402,7 +1483,7 @@ Returns the number of tool invocations performed by the last runTools() call.
 
 **Returns** `long` &mdash; The tool call count from the most recent runTools() execution.
 
-<sub>inc/llama_fb.bi:832</sub>
+<sub>inc/llama_fb.bi:866</sub>
 
 ### ensureCap
 
@@ -1416,7 +1497,7 @@ Ensures the tool definition array can hold the requested number of tools.
 |---|---|---|---|---|
 | `need` | `long` | byval |  | Required tool capacity. |
 
-<sub>inc/llama_fb.bi:848</sub>
+<sub>inc/llama_fb.bi:882</sub>
 
 ### Fields and constants
 

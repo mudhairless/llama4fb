@@ -558,6 +558,31 @@ namespace llama_fb
 
     '' ---- embedder ----
 
+    '' Owns a contiguous embedding vector returned by the embedder.
+    ''
+    '' An Embedding owns its buffer and releases it at scope exit. Assignment and
+    '' initialization copy the values, never the pointer. The empty value (data = 0,
+    '' count = 0) is the failure result and is safe to hold.
+    type Embedding
+        '' Pointer to the owned buffer of single values.
+        data as single ptr
+        '' Number of single values in the buffer.
+        count as long
+
+        '' Constructs an empty embedding (data = 0, count = 0).
+        declare constructor()
+        '' Constructs a deep copy of another embedding.
+        '' @param other Embedding to copy.
+        declare constructor(byref other as const Embedding)
+        '' Releases the owned buffer when it is not null.
+        declare destructor()
+        '' Copies values from another embedding, replacing the current buffer.
+        ''
+        '' Frees the current buffer before copying. Safe under self-assignment.
+        '' @param other Embedding to copy.
+        declare operator let(byref other as const Embedding)
+    end type
+
     '' Computes text embeddings with a loaded GGUF embedding model.
     ''
     '' The embedder supports two model profiles. The qwen3 profile is the default and
@@ -603,26 +628,26 @@ namespace llama_fb
             '' @return True on success, false on failure.
             declare function loadNomicDefault(byval nGpuLayers as long = -1) as boolean
 
-            '' Embeds a document text and returns a newly allocated vector.
+            '' Embeds a document text and returns an owning embedding.
             ''
             '' Applies the profile's document prefix, computes the embedding, and L2
-            '' normalizes it. The returned vector has embeddingSize() elements and must be
-            '' freed by the caller with deallocate(). On failure returns null and sets
-            '' lastError().
+            '' normalizes it. The returned Embedding owns its buffer and releases it at
+            '' scope exit. On failure returns an empty Embedding (data = 0, count = 0)
+            '' and sets lastError().
             '' @param text Document text to embed.
-            '' @return A newly allocated normalized vector, or null on failure.
-            declare function embedDocument(byref text as const string) as single ptr
+            '' @return An owning embedding, or an empty embedding on failure.
+            declare function embedDocument(byref text as const string) as Embedding
 
-            '' Embeds a query text and returns a newly allocated vector.
+            '' Embeds a query text and returns an owning embedding.
             ''
             '' Applies the profile's query prefix, computes the embedding, and L2
-            '' normalizes it. The returned vector has embeddingSize() elements and must be
-            '' freed by the caller with deallocate(). On failure returns null and sets
-            '' lastError(). Do not compare query vectors with document vectors produced by
-            '' a different profile or embedding convention.
+            '' normalizes it. The returned Embedding owns its buffer and releases it at
+            '' scope exit. On failure returns an empty Embedding (data = 0, count = 0)
+            '' and sets lastError(). Do not compare query vectors with document vectors
+            '' produced by a different profile or embedding convention.
             '' @param text Query text to embed.
-            '' @return A newly allocated normalized vector, or null on failure.
-            declare function embedQuery(byref text as const string) as single ptr
+            '' @return An owning embedding, or an empty embedding on failure.
+            declare function embedQuery(byref text as const string) as Embedding
 
             '' Embeds a document text into a caller-provided buffer.
             ''
@@ -707,7 +732,16 @@ namespace llama_fb
     '' @param b Second normalized vector.
     '' @param n Number of elements in each vector.
     '' @return The cosine similarity value.
-    declare function cosine(byval a as const single ptr, byval b as const single ptr, byval n as long) as single
+    declare function cosine overload(byval a as const single ptr, byval b as const single ptr, byval n as long) as single
+
+    '' Computes the cosine similarity of two embeddings.
+    ''
+    '' Both embeddings must be L2-normalized and produced by the same model/profile
+    '' convention. Returns 0 when either embedding is empty or the counts differ.
+    '' @param a First embedding.
+    '' @param b Second embedding.
+    '' @return The cosine similarity value.
+    declare function cosine overload(byref a as const Embedding, byref b as const Embedding) as single
 
     '' ---- minimal tool runner ----
     ''
