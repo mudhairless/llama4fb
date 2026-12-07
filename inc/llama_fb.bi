@@ -2,36 +2,55 @@
 
 #include once "llama.bi"
 
-'' llama_fb.bi - high-level FreeBASIC wrapper around llama.cpp (KRAFTON raon fork).
+'' High-level FreeBASIC wrapper around llama.cpp (KRAFTON raon fork).
 ''
-'' Error handling: methods return boolean success (or a status enum where noted).
-'' On failure, inspect lastError() on the object. The wrapper never prints and
-'' never calls end. Raw C handles are exposed as read-only properties.
+'' The wrapper loads GGUF models, runs one-shot prompts, keeps continuing chats,
+'' computes embeddings, and dispatches model-requested tool calls. Error handling
+'' is uniform: fallible calls return false or a failure status and record a message
+'' that can be read with lastError() on the object. The wrapper never prints and
+'' never ends the program. Raw C handles are exposed as read-only properties for
+'' advanced use.
 ''
-'' Linking: this header declares #inclib for llama_fb.
-'' Build lib/libllama_fb.a with `make` (or build_lib.bat on Windows) and add
-'' -p lib/ and -p vendor/fbejson/lib (or build-windows) on the fbc line.
-'' Do not add -l llama_fb yourself.
+'' Build lib/libllama_fb.a with make (or build_lib.bat on Windows) and add -p lib/
+'' and -p vendor/fbejson/lib (or build-windows) on the fbc command line. Do not add
+'' -l llama_fb yourself; this header declares #inclib for llama_fb.
 
 #inclib "llama_fb"
 
+'' Public API for the llama_fb wrapper.
 namespace llama_fb
 
     '' ---- status / policy enums ----
 
+    '' Controls how the sampler seed is chosen when a sampler chain is built.
     enum SeedPolicy
-        SEED_VARYING = 0    '' default: use LLAMA_DEFAULT_SEED (sampler draws fresh)
-        SEED_FIXED = 1      '' use the seed value supplied in SamplerSettings.seed
+        '' Use LLAMA_DEFAULT_SEED so the sampler draws fresh tokens on each run.
+        '' This is the default because a fixed seed would make a sampler replay
+        '' identical output after a reset.
+        SEED_VARYING = 0
+        '' Use the explicit seed value stored in SamplerSettings.seed.
+        SEED_FIXED = 1
     end enum
 
+    '' Outcome of a continuing chat turn.
     enum ChatStatus
+        '' The last turn completed and the reply is ready.
         CHAT_OK = 0
+        '' The context budget is exhausted; the turn was refused cleanly and no
+        '' context overflow occurred.
         CHAT_FULL = 1
+        '' The turn failed because of an initialization, tokenization, decode, or
+        '' generation error. Inspect lastError() for details.
         CHAT_FAILED = 2
     end enum
 
+    '' Selects the embedding model profile and its prompt/pooling conventions.
     enum EmbedProfileKind
+        '' Qwen3 embedding profile (default). Uses last-token pooling, no special
+        '' tokens, appends EOS, and prefixes queries with an instruction line.
         EMBED_QWEN3 = 0
+        '' Nomic embedding profile. Uses mean pooling, adds special tokens, does
+        '' not append EOS, and prefixes text with search_document/search_query.
         EMBED_NOMIC = 1
     end enum
 
@@ -39,242 +58,648 @@ namespace llama_fb
     '' Penalties are constructed inside the wrapper using the fork's signature
     '' (n_vocab is supplied by the wrapper, never by the caller).
 
+    '' Sampling and grammar parameters used to build a llama.cpp sampler chain.
+    ''
+    '' The wrapper supplies the model vocabulary size when constructing penalties,
+    '' so callers never pass n_vocab. Obtain a ready-to-use record from
+    '' cardGeneral(), cardAgentic(), villageProse(), or customSettings() and then
+    '' adjust fields as needed.
     type SamplerSettings
+        '' Maximum number of top tokens considered (top-k). Default 40.
         as long   topK
+        '' Cumulative probability cutoff for nucleus sampling (top-p). Default 0.9.
         as single topP
+        '' Minimum tokens to keep during top-p sampling. Default 1.
         as long   topPMinKeep
+        '' Sampling temperature. Higher values produce more varied output.
         as single temp
+        '' Number of recent tokens considered by the repetition penalty. Default 64.
         as long   penaltyLastN
+        '' Multiplicative repetition penalty. 1.0 disables it.
         as single penaltyRepeat
+        '' Frequency penalty applied to repeated tokens. 0.0 disables it.
         as single penaltyFreq
+        '' Presence penalty applied to tokens that already appeared. 0.0 disables it.
         as single penaltyPresent
+        '' Seed selection policy. Defaults to SEED_VARYING.
         as SeedPolicy seedMode
+        '' Seed value used only when seedMode is SEED_FIXED.
         as ulong  seed
-        as zstring ptr grammarStr   '' GBNF grammar; null/empty = no grammar
-        as zstring ptr grammarRoot  '' grammar root rule; defaults to "root" when grammar is set
+        '' GBNF grammar string, or null/empty to disable grammar constraints.
+        as zstring ptr grammarStr
+        '' Grammar root rule name. Defaults to "root" when a grammar is set.
+        as zstring ptr grammarRoot
     end type
 
+    '' Returns the default general-purpose sampling preset.
+    ''
+    '' Values: topK 40, topP 0.9, topPMinKeep 1, temp 0.7, penaltyLastN 64,
+    '' penaltyRepeat 1.1, penaltyFreq 0.0, penaltyPresent 0.0, seedMode SEED_VARYING.
+    '' @return A SamplerSettings record configured for general chat and prose.
     declare function cardGeneral() as SamplerSettings
+
+    '' Returns a low-temperature sampling preset for agentic, structured output.
+    ''
+    '' Values: topK 40, topP 0.9, topPMinKeep 1, temp 0.2, penaltyLastN 64,
+    '' penaltyRepeat 1.0, penaltyFreq 0.0, penaltyPresent 0.0, seedMode SEED_VARYING.
+    '' @return A SamplerSettings record configured for deterministic tool-style replies.
     declare function cardAgentic() as SamplerSettings
+
+    '' Returns a sampling preset tuned for descriptive village-style prose.
+    ''
+    '' Values: topK 40, topP 0.9, topPMinKeep 1, temp 0.8, penaltyLastN 64,
+    '' penaltyRepeat 1.15, penaltyFreq 0.0, penaltyPresent 0.0, seedMode SEED_VARYING.
+    '' @return A SamplerSettings record configured for varied descriptive text.
     declare function villageProse() as SamplerSettings
-    declare function customSettings() as SamplerSettings  '' neutral starting point
+
+    '' Returns a neutral baseline sampling preset for custom tuning.
+    ''
+    '' Values: topK 40, topP 0.9, topPMinKeep 1, temp 0.7, penaltyLastN 64,
+    '' penaltyRepeat 1.0, penaltyFreq 0.0, penaltyPresent 0.0, seedMode SEED_VARYING.
+    '' @return A SamplerSettings record with no grammar and default seed policy.
+    declare function customSettings() as SamplerSettings
 
     '' ---- forward declarations ----
+    '' Forward declaration that binds the public LlamaContext name to LlamaContextObj.
     type LlamaContext as LlamaContextObj
 
     '' ---- model ----
 
+    '' Loads and owns a GGUF model and its vocabulary.
+    ''
+    '' A model can be shared by contexts and embedders created from it. Load a model
+    '' before creating contexts. On failure, load and loadDefault return false and
+    '' record the reason in lastError().
     type LlamaModel
         public:
+            '' Constructs an empty model wrapper with no loaded model.
             declare constructor()
+
+            '' Destroys the wrapper and frees the owned model handle, if any.
             declare destructor()
 
-            '' Load a GGUF model. nGpuLayers defaults to -1 (all layers on GPU).
+            '' Loads a GGUF model from a file path.
+            ''
+            '' Any previously loaded model owned by this object is freed first. On
+            '' success the model and vocabulary handles become available through
+            '' handle() and vocab(). On failure returns false and sets lastError().
+            '' @param path Path to the GGUF model file.
+            '' @param nGpuLayers Number of layers to offload to the GPU, or -1 to offload all layers.
+            '' @return True on success, false on failure.
             declare function load(byref path as const string, byval nGpuLayers as long = -1) as boolean
 
-            '' Load the default Raon model (models/raon-1-nano-Q4_K_M.gguf).
-            '' Downloads it if missing (same source as hello_llama). Requires curl.
+            '' Loads the default Raon model, downloading it first if it is missing.
+            ''
+            '' The model is stored at models/raon-1-nano-Q4_K_M.gguf. The download uses
+            '' curl and requires network access. On failure returns false and sets
+            '' lastError().
+            '' @param nGpuLayers Number of layers to offload to the GPU, or -1 to offload all layers.
+            '' @return True on success, false on failure.
             declare function loadDefault(byval nGpuLayers as long = -1) as boolean
 
-            '' Create a context on this model (defaults 2048 / 512). Caller must delete.
+            '' Creates a new one-shot context backed by this model.
+            ''
+            '' The returned context is heap-allocated and initialized; the caller must
+            '' delete it when finished. On failure returns null and sets lastError() on
+            '' this model to the context error.
+            '' @param nCtx Context size in tokens.
+            '' @param nBatch Batch size used for prompt decoding.
+            '' @return A new LlamaContext pointer, or null on failure.
             declare function createContext(byval nCtx as long = 2048, byval nBatch as long = 512) as LlamaContext ptr
 
+            '' Returns the last error message recorded by this model.
+            '' @return The error string, or an empty string when no error is recorded.
             declare function lastError() as string
 
             '' Read-only properties.
+
+            '' Returns the underlying llama_model handle.
+            '' @return The raw model pointer, or null if no model is loaded.
             declare property handle() as llama_model ptr
+
+            '' Returns the vocabulary associated with the loaded model.
+            '' @return The raw vocabulary pointer, or null if no model is loaded.
             declare property vocab() as const llama_vocab ptr
+
+            '' Returns the embedding dimension of the loaded model.
+            '' @return The embedding size, or 0 if no model is loaded.
             declare property embeddingSize() as long
 
         private:
+            '' Owned llama_model handle.
             as llama_model ptr      _model
+            '' Vocabulary pointer for the loaded model.
             as const llama_vocab ptr _vocab
+            '' Last error message.
             as string               _err
+            '' True when this wrapper owns the model handle.
             as boolean              _owns
     end type
 
     '' ---- token streaming callback ----
-    '' Called for each generated text piece during streaming.
+    '' Receives one generated text piece during streaming generation.
+    ''
+    '' The callback is invoked for each decoded text fragment in order. The tokenText
+    '' pointer is valid only for the duration of the call.
+    '' @param tokenText Null-terminated text fragment for the generated token piece.
+    '' @param userData Caller-supplied pointer passed through from the ask/say call.
     type TokenCallback as sub(byval tokenText as const zstring ptr, byval userData as any ptr)
 
     '' ---- context (one-shot ask) ----
 
+    '' Runs one-shot prompt/response generation against a loaded model.
+    ''
+    '' Each ask() or askStream() call clears the KV/memory before decoding the prompt,
+    '' so calls are independent. Thinking mode is off by default and that is deliberate:
+    '' the wrapper pre-fills an empty think block so the model answers directly.
     type LlamaContextObj
         public:
+            '' Constructs an empty context wrapper with no llama_context.
             declare constructor()
+
+            '' Destroys the wrapper and frees the owned llama_context, if any.
             declare destructor()
 
-            '' Initialize from a loaded model. Defaults: nCtx=2048, nBatch=512.
+            '' Initializes this context from a loaded model.
+            ''
+            '' Any previously owned context is freed first. On failure returns false and
+            '' sets lastError().
+            '' @param model A loaded model to create the context from.
+            '' @param nCtx Context size in tokens.
+            '' @param nBatch Batch size used for prompt decoding.
+            '' @return True on success, false on failure.
             declare function init(byref model as LlamaModel, byval nCtx as long = 2048, byval nBatch as long = 512) as boolean
 
-            '' One-shot generation. Clears KV/memory before each call.
-            '' Returns the assistant reply (empty string on failure; check lastError()).
+            '' Generates a one-shot assistant reply for a system and user prompt.
+            ''
+            '' Clears KV/memory before each call. The prompt is formatted with ChatML
+            '' markers and an empty think block. Returns an empty string on failure;
+            '' inspect lastError() to distinguish failure from an empty model reply.
+            '' @param systemPrompt System instruction for the turn.
+            '' @param userPrompt User message for the turn.
+            '' @param settings Sampling and grammar settings for generation.
+            '' @param maxTokens Maximum number of tokens to generate.
+            '' @param asciiOnly When true, non-ASCII characters are filtered from output.
+            '' @return The assistant reply text, or an empty string on failure.
             declare function ask(byref systemPrompt as const string, byref userPrompt as const string, byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false) as string
 
-            '' Streaming variant. onToken is called for each generated text piece.
-            '' onToken may be null (equivalent to ask()).
+            '' Generates a one-shot assistant reply and streams pieces to a callback.
+            ''
+            '' Behaves like ask() but invokes onToken for each generated text piece.
+            '' Passing a null callback is equivalent to ask(). Returns an empty string on
+            '' failure; inspect lastError() to distinguish failure from an empty model reply.
+            '' @param systemPrompt System instruction for the turn.
+            '' @param userPrompt User message for the turn.
+            '' @param settings Sampling and grammar settings for generation.
+            '' @param maxTokens Maximum number of tokens to generate.
+            '' @param asciiOnly When true, non-ASCII characters are filtered from output.
+            '' @param onToken Callback invoked for each generated text piece, or 0 for none.
+            '' @param userData Caller pointer forwarded to onToken.
+            '' @return The assistant reply text, or an empty string on failure.
             declare function askStream(byref systemPrompt as const string, byref userPrompt as const string, byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0) as string
 
+            '' Returns the last error message recorded by this context.
+            '' @return The error string, or an empty string when no error is recorded.
             declare function lastError() as string
+
+            '' Returns the number of prompt tokens decoded for the last ask() call.
+            '' @return Prompt token count from the most recent generation.
             declare function tokensUsed() as long
 
+            '' Returns the underlying llama_context handle.
+            '' @return The raw context pointer, or null if not initialized.
             declare property handle() as llama_context ptr
+
+            '' Returns the model handle used by this context.
+            '' @return The raw model pointer, or null if not initialized.
             declare property model() as llama_model ptr
+
+            '' Returns the vocabulary used by this context.
+            '' @return The raw vocabulary pointer, or null if not initialized.
             declare property vocab() as const llama_vocab ptr
 
         private:
+            '' Owned llama_context handle.
             as llama_context ptr     _ctx
+            '' Model handle used by this context.
             as llama_model ptr       _model
+            '' Vocabulary pointer for the model.
             as const llama_vocab ptr _vocab
+            '' Last error message.
             as string                _err
+            '' Prompt token count from the last ask() call.
             as long                  _tokensUsed
+            '' Configured context size.
             as long                  _nCtx
+            '' Configured batch size.
             as long                  _nBatch
 
+            '' Decodes a prompt token array into the context KV cache.
+            '' @param toks Token array to decode.
+            '' @param nTok Number of tokens in the array.
+            '' @return True on success, false on decode failure.
             declare function decodePrompt(byval toks as llama_token ptr, byval nTok as long) as boolean
     end type
 
-    '' Convenience: allocate and init a context on the heap. Caller must delete.
+    '' Allocates and initializes a heap-owned one-shot context for a model.
+    ''
+    '' The caller must delete the returned context. On failure returns null; the
+    '' model's lastError() contains the reason.
+    '' @param model A loaded model to create the context from.
+    '' @param nCtx Context size in tokens.
+    '' @param nBatch Batch size used for prompt decoding.
+    '' @return A new LlamaContext pointer, or null on failure.
     declare function createContext(byref model as LlamaModel, byval nCtx as long = 2048, byval nBatch as long = 512) as LlamaContext ptr
 
     '' ---- chat (continuing context) ----
-    ''
-    '' One LlamaContext is kept for the whole conversation. The full transcript
-    '' is held internally and re-decoded as needed. The context fills honestly:
-    '' say() returns CHAT_FULL when there is not enough budget for the next turn.
-    ''
-    '' saveSession / loadSession persist the KV state and token history to a
-    '' llama.cpp session file. CAVEAT: the original system prompt is NOT stored
-    '' in the session file by the wrapper; on load you must reconstruct the chat
-    '' with the same system prompt (and model) before calling loadSession().
-    '' The token counts reported by save and load will match when the same token
-    '' history is restored.
 
+    '' Maintains a continuing multi-turn chat over one llama_context.
+    ''
+    '' One LlamaContext is kept for the whole conversation. The full transcript is
+    '' held internally and re-decoded as needed. The context fills honestly: when
+    '' there is not enough budget for the next turn, say() returns an empty string
+    '' and status() reports CHAT_FULL instead of overflowing the context.
+    ''
+    '' The budget model reserves reserveTokens of free context for generation headroom.
+    '' tokensUsed() reports tokens currently in the KV cache, and tokensFree() reports
+    '' remaining capacity. A turn is refused with CHAT_FULL when the prompt delta plus
+    '' the reserve would exceed the remaining context.
+    ''
+    '' saveSession() and loadSession() persist the KV state and token history to a
+    '' llama.cpp session file. Loading a session restores the saved KV state, which
+    '' includes the system prompt the session was saved with; a changed system prompt
+    '' in code does not apply to a loaded session. Reconstruct the chat with the same
+    '' system prompt and model before calling loadSession(). The token counts reported
+    '' by saveSession() and lastSessionTokenCount() match when the same history is
+    '' restored.
     type LlamaChat
         public:
+            '' Constructs an empty chat wrapper with no active context.
             declare constructor()
+
+            '' Destroys the wrapper and frees the owned chat context, if any.
             declare destructor()
 
-            '' Initialize a continuing chat. ctxSize defaults to 8192, reserve to 256.
+            '' Initializes a continuing chat on a loaded model.
+            ''
+            '' Creates the llama_context, stores the system prompt, and seeds the
+            '' transcript with a system message. The system message is not decoded until
+            '' the first generation. On failure returns false and sets lastError().
+            '' @param model A loaded model to create the chat context from.
+            '' @param systemPrompt System instruction that anchors the conversation.
+            '' @param ctxSize Context size in tokens.
+            '' @param nBatch Batch size used for prompt decoding.
+            '' @param reserveTokens Tokens reserved as generation headroom in the budget check.
+            '' @return True on success, false on failure.
             declare function init(byref model as LlamaModel, byref systemPrompt as const string, byval ctxSize as long = 8192, byval nBatch as long = 512, byval reserveTokens as long = 256) as boolean
 
-            '' Send a user turn and generate a reply. Appends to the transcript on success.
+            '' Sends a user turn and generates an assistant reply.
+            ''
+            '' Appends the user message to the transcript, decodes the new delta, and
+            '' generates a reply. On success appends the assistant reply and returns it
+            '' with status() set to CHAT_OK. If the budget is exhausted, returns an empty
+            '' string with status() CHAT_FULL. On error returns an empty or partial string
+            '' with status() CHAT_FAILED; inspect lastError().
+            '' @param userText User message to append to the conversation.
+            '' @param settings Sampling and grammar settings for generation.
+            '' @param maxTokens Maximum number of tokens to generate.
+            '' @param asciiOnly When true, non-ASCII characters are filtered from output.
+            '' @return The assistant reply text, or an empty string on refusal/failure.
             declare function say(byref userText as const string, byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false) as string
 
-            '' Streaming variant of say().
+            '' Sends a user turn and streams the assistant reply pieces to a callback.
+            ''
+            '' Behaves like say() but invokes onToken for each generated text piece.
+            '' Passing a null callback is equivalent to say().
+            '' @param userText User message to append to the conversation.
+            '' @param settings Sampling and grammar settings for generation.
+            '' @param maxTokens Maximum number of tokens to generate.
+            '' @param asciiOnly When true, non-ASCII characters are filtered from output.
+            '' @param onToken Callback invoked for each generated text piece, or 0 for none.
+            '' @param userData Caller pointer forwarded to onToken.
+            '' @return The assistant reply text, or an empty string on refusal/failure.
             declare function sayStream(byref userText as const string, byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0) as string
 
-            '' Last say() status.
+            '' Returns the status of the last say() or generation operation.
+            '' @return A ChatStatus value describing the last turn outcome.
             declare function status() as ChatStatus
+
+            '' Returns the last error message recorded by this chat.
+            '' @return The error string, or an empty string when no error is recorded.
             declare function lastError() as string
 
+            '' Returns the number of tokens currently held in the KV cache.
+            '' @return The current KV token position.
             declare function tokensUsed() as long
+
+            '' Returns the number of free tokens remaining in the context window.
+            '' @return Remaining context capacity in tokens (never negative).
             declare function tokensFree() as long
+
+            '' Returns the generation reserve configured for this chat.
+            '' @return The reserve token count used by the budget check.
             declare function reserve() as long
 
-            '' Session persistence. See caveat above.
+            '' Saves the KV state and token history to a llama.cpp session file.
+            ''
+            '' On success records the saved token count for lastSessionTokenCount().
+            '' On failure returns false and sets lastError().
+            '' @param path Destination file path for the session.
+            '' @return True on success, false on failure.
             declare function saveSession(byref path as const string) as boolean
+
+            '' Loads KV state and token history from a llama.cpp session file.
+            ''
+            '' Restores the saved KV state, which includes the system prompt the session
+            '' was saved with. A changed system prompt in code does not apply to a loaded
+            '' session. Reconstruct the chat with the same system prompt and model before
+            '' calling loadSession(). On failure returns false and sets lastError().
+            '' @param path Session file path to load.
+            '' @return True on success, false on failure.
             declare function loadSession(byref path as const string) as boolean
+
+            '' Returns the token count recorded by the last save or load operation.
+            '' @return The saved or loaded session token count.
             declare function lastSessionTokenCount() as long
 
             '' Transcript access (for tool runner / inspection).
+
+            '' Returns the number of messages in the transcript.
+            '' @return The transcript message count.
             declare function messageCount() as long
+
+            '' Returns the role of a transcript message.
+            '' @param index Zero-based message index.
+            '' @return The role string, or an empty string if the index is out of range.
             declare function messageRole(byval index as long) as string
+
+            '' Returns the content of a transcript message.
+            '' @param index Zero-based message index.
+            '' @return The message content, or an empty string if the index is out of range.
             declare function messageContent(byval index as long) as string
 
-            '' Append a message without generating (used by tool runner).
+            '' Appends a message to the transcript without generating a reply.
+            ''
+            '' Used by tool runners to record tool responses. The message is stored in the
+            '' transcript and will be included in the next prompt delta.
+            '' @param role Message role (for example user, assistant, or tool).
+            '' @param content Message text content.
+            '' @return True on success.
             declare function appendMessage(byref role as const string, byref content as const string) as boolean
 
-            '' Generate an assistant reply from the current transcript without adding a user message.
-            '' Used by tool runners after appending a tool/tool_response message.
+            '' Generates an assistant reply from the current transcript without adding a user message.
+            ''
+            '' Used by tool runners after appending a tool response message. On success
+            '' appends the assistant reply to the transcript and sets status() to CHAT_OK.
+            '' On budget exhaustion sets status() to CHAT_FULL. On error sets status() to
+            '' CHAT_FAILED and sets lastError().
+            '' @param settings Sampling and grammar settings for generation.
+            '' @param maxTokens Maximum number of tokens to generate.
+            '' @param asciiOnly When true, non-ASCII characters are filtered from output.
+            '' @param onToken Callback invoked for each generated text piece, or 0 for none.
+            '' @param userData Caller pointer forwarded to onToken.
+            '' @return The assistant reply text, or an empty string on refusal/failure.
             declare function generateAssistantReply(byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0) as string
 
+            '' Returns the underlying llama_context handle.
+            '' @return The raw context pointer, or null if not initialized.
             declare property handle() as llama_context ptr
+
+            '' Returns the model handle used by this chat.
+            '' @return The raw model pointer, or null if not initialized.
             declare property model() as llama_model ptr
+
+            '' Returns the vocabulary used by this chat.
+            '' @return The raw vocabulary pointer, or null if not initialized.
             declare property vocab() as const llama_vocab ptr
 
         private:
+            '' Owned llama_context handle.
             as llama_context ptr     _ctx
+            '' Model handle used by this chat.
             as llama_model ptr       _model
+            '' Vocabulary pointer for the model.
             as const llama_vocab ptr _vocab
+            '' Last error message.
             as string                _err
+            '' System prompt stored for this chat session.
             as string                _system
+            '' Status of the last generation operation.
             as ChatStatus            _status
+            '' Configured context size.
             as long                  _nCtx
+            '' Configured batch size.
             as long                  _nBatch
+            '' Reserved generation headroom in tokens.
             as long                  _reserve
-            as long                  _nPast          '' tokens currently in KV (prompt prefix decoded)
+            '' Number of tokens currently decoded in the KV cache.
+            as long                  _nPast
+            '' Number of transcript messages already decoded into the KV cache.
             as long                  _decodedMsgCount
+            '' Token count recorded by the last save or load operation.
             as long                  _sessionTokens
 
             '' transcript
+            '' Array of transcript role strings.
             as string ptr _roles
+            '' Array of transcript content strings.
             as string ptr _contents
+            '' Number of messages in the transcript.
             as long       _msgCount
+            '' Allocated capacity of the transcript arrays.
             as long       _msgCap
 
             '' token history (for session save)
+            '' Flat array of all tokens decoded during this chat.
             as llama_token ptr _allToks
+            '' Number of tokens stored in _allToks.
             as long            _nAllTok
+            '' Allocated capacity of _allToks.
             as long            _allTokCap
 
+            '' Ensures the transcript arrays can hold the requested number of messages.
+            '' @param need Required message capacity.
             declare sub ensureMsgCap(byval need as long)
+            '' Ensures the token history array can hold the requested number of tokens.
+            '' @param need Required token capacity.
             declare sub ensureTokCap(byval need as long)
+            '' Builds a prompt string from the current transcript.
+            '' @return The formatted prompt text.
             declare function buildPrompt() as string
+            '' Tokenizes text into a newly allocated token array.
+            '' @param text Text to tokenize.
+            '' @param addSpecial Whether to add special tokens during tokenization.
+            '' @param outCount Receives the number of tokens produced.
+            '' @return A newly allocated token array, or null on failure.
             declare function tokenizeText(byref text as const string, byval addSpecial as boolean, byref outCount as long) as llama_token ptr
+            '' Decodes tokens into the chat context starting at a KV position.
+            '' @param toks Token array to decode.
+            '' @param nTok Number of tokens to decode.
+            '' @param startPos KV position of the first token.
+            '' @return True on success, false on decode failure.
             declare function decodeTokens(byval toks as llama_token ptr, byval nTok as long, byval startPos as long) as boolean
+            '' Runs the token generation loop and accumulates the reply text.
+            '' @param settings Sampling and grammar settings for generation.
+            '' @param maxTokens Maximum number of tokens to generate.
+            '' @param asciiOnly When true, non-ASCII characters are filtered from output.
+            '' @param onToken Callback invoked for each generated text piece, or 0 for none.
+            '' @param userData Caller pointer forwarded to onToken.
+            '' @param outText Receives the generated reply text.
+            '' @return True on success, false on decode/generation failure.
             declare function generate(byref settings as SamplerSettings, byval maxTokens as long, byval asciiOnly as boolean, byval onToken as TokenCallback, byval userData as any ptr, byref outText as string) as boolean
     end type
 
     '' ---- embedder ----
 
+    '' Computes text embeddings with a loaded GGUF embedding model.
+    ''
+    '' The embedder supports two model profiles. The qwen3 profile is the default and
+    '' uses last-token pooling with a query instruction prefix. The nomic profile uses
+    '' mean pooling with search_document/search_query prefixes. Queries and documents
+    '' are embedded differently and must not be mixed: use embedQuery()/embedQueryTo()
+    '' for queries and embedDocument()/embedDocumentTo() for documents, and compare
+    '' vectors produced with the same profile and model.
     type LlamaEmbedder
         public:
+            '' Constructs an empty embedder with no loaded model or context.
             declare constructor()
+
+            '' Destroys the embedder and frees the owned context and model.
             declare destructor()
 
-            '' Load an embedding model with a named profile.
+            '' Loads an embedding model file and creates its embedding context.
+            ''
+            '' Applies the selected profile (pooling, context size, tokenization, and
+            '' prefixes) before creating the context. On failure returns false and sets
+            '' lastError().
+            '' @param path Path to the GGUF embedding model file.
+            '' @param profileKind Embedding profile to apply.
+            '' @param nGpuLayers Number of layers to offload to the GPU, or -1 to offload all layers.
+            '' @return True on success, false on failure.
             declare function load(byref path as const string, byval profileKind as EmbedProfileKind, byval nGpuLayers as long = -1) as boolean
 
-            '' Convenience loaders for the built-in profiles (download if missing).
+            '' Loads the default Qwen3 embedding model, downloading it if missing.
+            ''
+            '' Uses the qwen3 profile (EMBED_QWEN3). The model is stored under models/
+            '' and downloaded with curl when absent. On failure returns false and sets
+            '' lastError().
+            '' @param nGpuLayers Number of layers to offload to the GPU, or -1 to offload all layers.
+            '' @return True on success, false on failure.
             declare function loadQwen3Default(byval nGpuLayers as long = -1) as boolean
+
+            '' Loads the default Nomic embedding model, downloading it if missing.
+            ''
+            '' Uses the nomic profile (EMBED_NOMIC). The model is stored under models/
+            '' and downloaded with curl when absent. On failure returns false and sets
+            '' lastError().
+            '' @param nGpuLayers Number of layers to offload to the GPU, or -1 to offload all layers.
+            '' @return True on success, false on failure.
             declare function loadNomicDefault(byval nGpuLayers as long = -1) as boolean
 
-            '' Embed a document/query text. Returns a newly allocated float vector of embeddingSize().
-            '' Caller must deallocate(). The vector is L2-normalized.
+            '' Embeds a document text and returns a newly allocated vector.
+            ''
+            '' Applies the profile's document prefix, computes the embedding, and L2
+            '' normalizes it. The returned vector has embeddingSize() elements and must be
+            '' freed by the caller with deallocate(). On failure returns null and sets
+            '' lastError().
+            '' @param text Document text to embed.
+            '' @return A newly allocated normalized vector, or null on failure.
             declare function embedDocument(byref text as const string) as single ptr
+
+            '' Embeds a query text and returns a newly allocated vector.
+            ''
+            '' Applies the profile's query prefix, computes the embedding, and L2
+            '' normalizes it. The returned vector has embeddingSize() elements and must be
+            '' freed by the caller with deallocate(). On failure returns null and sets
+            '' lastError(). Do not compare query vectors with document vectors produced by
+            '' a different profile or embedding convention.
+            '' @param text Query text to embed.
+            '' @return A newly allocated normalized vector, or null on failure.
             declare function embedQuery(byref text as const string) as single ptr
 
-            '' Embed into a caller-provided buffer (must hold embeddingSize() singles).
+            '' Embeds a document text into a caller-provided buffer.
+            ''
+            '' Applies the profile's document prefix and writes an L2-normalized vector.
+            '' On failure returns false and sets lastError().
+            '' @param text Document text to embed.
+            '' @param outVec Caller-allocated buffer that holds at least embeddingSize() singles.
+            '' @return True on success, false on failure.
             declare function embedDocumentTo(byref text as const string, byval outVec as single ptr) as boolean
+
+            '' Embeds a query text into a caller-provided buffer.
+            ''
+            '' Applies the profile's query prefix and writes an L2-normalized vector.
+            '' On failure returns false and sets lastError().
+            '' @param text Query text to embed.
+            '' @param outVec Caller-allocated buffer that holds at least embeddingSize() singles.
+            '' @return True on success, false on failure.
             declare function embedQueryTo(byref text as const string, byval outVec as single ptr) as boolean
 
+            '' Returns the last error message recorded by this embedder.
+            '' @return The error string, or an empty string when no error is recorded.
             declare function lastError() as string
+
+            '' Returns the embedding vector dimension.
+            '' @return The number of single values in each embedding vector.
             declare function embeddingSize() as long
 
+            '' Returns the underlying llama_context handle.
+            '' @return The raw context pointer, or null if not initialized.
             declare property handle() as llama_context ptr
+
+            '' Returns the underlying llama_model handle.
+            '' @return The raw model pointer, or null if not loaded.
             declare property model() as llama_model ptr
+
+            '' Returns the vocabulary associated with the embedding model.
+            '' @return The raw vocabulary pointer, or null if not loaded.
             declare property vocab() as const llama_vocab ptr
+
+            '' Returns the active embedding profile.
+            '' @return The selected EmbedProfileKind value.
             declare property profile() as EmbedProfileKind
 
         private:
+            '' Owned llama_model handle.
             as llama_model ptr       _model
+            '' Owned llama_context handle.
             as llama_context ptr     _ctx
+            '' Vocabulary pointer for the embedding model.
             as const llama_vocab ptr _vocab
+            '' Last error message.
             as string                _err
+            '' Embedding vector dimension.
             as long                  _nEmbd
+            '' Active embedding profile.
             as EmbedProfileKind      _profile
+            '' Pooling type selected by the profile.
             as long                  _poolingType
+            '' Context size selected by the profile.
             as long                  _nCtx
+            '' Whether to add special tokens during tokenization.
             as boolean               _addSpecial
+            '' Whether to append an EOS token before embedding.
             as boolean               _appendEos
+            '' Prefix prepended to document text.
             as string                _docPrefix
+            '' Prefix prepended to query text.
             as string                _queryPrefix
 
+            '' Computes an embedding for prepared text into a caller buffer.
+            '' @param text Prefixed text to embed.
+            '' @param outVec Caller-allocated buffer that holds at least embeddingSize() singles.
+            '' @return True on success, false on failure.
             declare function embedOne(byref text as const string, byval outVec as single ptr) as boolean
     end type
 
-    '' Cosine similarity of two L2-normalized vectors of length n. (Dot product.)
+    '' Computes the cosine similarity of two L2-normalized vectors.
+    ''
+    '' For normalized vectors this is the dot product. The result is meaningful only
+    '' when both vectors were produced by the same embedding model/profile convention.
+    '' @param a First normalized vector.
+    '' @param b Second normalized vector.
+    '' @param n Number of elements in each vector.
+    '' @return The cosine similarity value.
     declare function cosine(byval a as const single ptr, byval b as const single ptr, byval n as long) as single
 
     '' ---- minimal tool runner ----
@@ -284,59 +709,135 @@ namespace llama_fb
     '' (<tool_call> / <function=name> / <parameter=name>...</parameter> blocks),
     '' then falls back to a JSON {"name":...,"arguments":...} shape.
 
+    '' Handler function signature for a registered tool.
+    ''
+    '' The handler receives the normalized tool arguments as a JSON object string and
+    '' returns a result string to feed back to the model. Handlers validate their own
+    '' arguments; the wrapper only parses and dispatches.
+    '' @param argsJson Null-terminated JSON object containing the tool arguments.
+    '' @param userData Caller-supplied pointer passed through from add().
+    '' @return The tool result text.
     type LlamaToolHandler as function(byval argsJson as const zstring ptr, byval userData as any ptr) as string
 
+    '' Describes one registered tool and its handler.
     type LlamaToolDef
+        '' Tool name used for dispatch.
         as string name
+        '' Human-readable tool description.
         as string description
-        as string paramsJson   '' JSON schema object for parameters
+        '' JSON schema object string describing tool parameters.
+        as string paramsJson
+        '' Handler invoked when this tool is dispatched.
         as LlamaToolHandler handler
+        '' Caller-supplied pointer passed to the handler.
         as any ptr userData
     end type
 
+    '' Parsed tool call extracted from model output.
     type LlamaToolCall
+        '' True when a tool call was parsed successfully.
         as boolean ok
+        '' Parsed tool name.
         as string  name
-        as string  argsJson   '' normalized JSON object
+        '' Normalized JSON object string of tool arguments.
+        as string  argsJson
+        '' Original model output that was parsed.
         as string  raw
     end type
 
+    '' Registers tool handlers and runs a parse/dispatch tool loop.
+    ''
+    '' The tag call format is primary (<tool_call> with <function=name> and
+    '' <parameter=name> blocks). JSON-shaped calls are also accepted as a fallback.
+    '' dispatch() runs a registered handler by name and returns an error string for
+    '' unknown tools or invalid calls without ending the program.
     type LlamaTools
         public:
+            '' Constructs an empty tool registry.
             declare constructor()
+
+            '' Destroys the tool registry and frees its storage.
             declare destructor()
 
-            '' Register a tool. paramsJson is a JSON schema string (object).
+            '' Registers a tool definition and handler.
+            ''
+            '' On failure returns false and sets lastError() (for example when handler
+            '' is null).
+            '' @param toolName Tool name the model will call.
+            '' @param description Human-readable description of the tool.
+            '' @param paramsJson JSON schema object string for the tool parameters.
+            '' @param handler Function to invoke when the tool is dispatched.
+            '' @param userData Caller pointer forwarded to the handler.
+            '' @return True on success, false on failure.
             declare function add(byref toolName as const string, byref description as const string, byref paramsJson as const string, byval handler as LlamaToolHandler, byval userData as any ptr = 0) as boolean
 
+            '' Returns the number of registered tools.
+            '' @return The registered tool count.
             declare function count() as long
+
+            '' Returns the last error message recorded by this tool registry.
+            '' @return The error string, or an empty string when no error is recorded.
             declare function lastError() as string
 
-            '' Build the tool-definition JSON array (fbejson) for prompt injection.
+            '' Builds a JSON array describing the registered tools.
+            ''
+            '' The array is suitable for prompt injection. Each entry contains the tool
+            '' name, description, and parameters schema object.
+            '' @return A JSON array string, or "[]" when no tools are registered.
             declare function definitionsJson() as string
 
-            '' Parse a tool call from model output. Tag format first, JSON fallback.
+            '' Parses a tool call from model output.
+            ''
+            '' Tries the tag format first (<tool_call> / <function=name> / parameter
+            '' blocks) and falls back to a JSON object with name and arguments fields.
+            '' Returns a LlamaToolCall with ok set to false when no call can be parsed.
+            '' @param modelOutput Raw model output text to inspect.
+            '' @return The parsed tool call result.
             declare function parseToolCall(byref modelOutput as const string) as LlamaToolCall
 
-            '' Dispatch a parsed call to the matching handler. Returns handler result.
-            '' On unknown tool / no handler, returns an error string (does not call end).
+            '' Dispatches a parsed tool call to the matching registered handler.
+            ''
+            '' Runs the handler by name and returns its result string. For an invalid call,
+            '' unknown tool, or missing handler, returns an error string and sets lastError()
+            '' without ending the program.
+            '' @param tc Parsed tool call to dispatch.
+            '' @return The handler result, or an error string.
             declare function dispatch(byref tc as const LlamaToolCall) as string
 
-            '' Run a tool loop on a chat: generate, parse, dispatch, append tool
-            '' response, repeat up to maxRounds. Returns the final assistant text
-            '' (the first reply that is not a tool call, or the last reply).
+            '' Runs a tool-call loop on a chat until a non-tool reply is produced.
+            ''
+            '' Parses the latest assistant reply in the chat. When it is a tool call, the
+            '' call is dispatched, the tool result is appended to the chat as a user message
+            '' containing a <tool_response> block, and a new assistant reply is generated.
+            '' The loop stops when the reply is not a tool call, when maxRounds is reached,
+            '' or when chat status becomes CHAT_FULL or CHAT_FAILED. Returns the final
+            '' assistant text.
+            '' @param chat Chat session to drive. The last assistant message is inspected first.
+            '' @param settings Sampling and grammar settings for generation.
+            '' @param maxTokens Maximum number of tokens to generate per reply.
+            '' @param maxRounds Maximum number of tool dispatch rounds.
+            '' @param asciiOnly When true, non-ASCII characters are filtered from output.
+            '' @return The final assistant reply text.
             declare function runTools(byref chat as LlamaChat, byref settings as SamplerSettings, byval maxTokens as long = 256, byval maxRounds as long = 4, byval asciiOnly as boolean = false) as string
 
-            '' Number of tool invocations performed during the last runTools().
+            '' Returns the number of tool invocations performed by the last runTools() call.
+            '' @return The tool call count from the most recent runTools() execution.
             declare function lastToolCallCount() as long
 
         private:
+            '' Array of registered tool definitions.
             as LlamaToolDef ptr _defs
+            '' Number of registered tools.
             as long             _count
+            '' Allocated capacity of the tool definition array.
             as long             _cap
+            '' Last error message.
             as string           _err
+            '' Tool invocation count from the last runTools() call.
             as long             _lastCallCount
 
+            '' Ensures the tool definition array can hold the requested number of tools.
+            '' @param need Required tool capacity.
             declare sub ensureCap(byval need as long)
     end type
 

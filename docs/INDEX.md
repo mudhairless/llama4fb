@@ -7,6 +7,9 @@ built from and updated as each landed; they still serve as the spec if an
 example is ever rebuilt: if a behavior is not serving the showcase purpose
 stated here, it does not belong in the example.
 
+API reference:
+- [llama_fb API reference](api/llama_fb.md) — generated from `inc/llama_fb.bi` with fbdoc.
+
 The examples (all eight are built and in the repo):
 - hello_llama.md — the floor: one prompt, one reply, minimal plumbing.
 - animal_tank.md — autonomous agents: a continuous multi-agent decision loop.
