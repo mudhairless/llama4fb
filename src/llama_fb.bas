@@ -104,7 +104,7 @@ end function
 '' Sampler presets
 '' ------------------------------------------------------------
 
-public function customSettings() as SamplerSettings
+public function SamplerSettings.custom() as SamplerSettings
     dim s as SamplerSettings
     s.topK = 40
     s.topP = 0.9
@@ -121,44 +121,29 @@ public function customSettings() as SamplerSettings
     return s
 end function
 
-public function cardGeneral() as SamplerSettings
-    dim s as SamplerSettings = customSettings()
+public function SamplerSettings.general() as SamplerSettings
+    dim s as SamplerSettings = SamplerSettings.custom()
     s.topK = 40
     s.topP = 0.9
     s.topPMinKeep = 1
-    s.temp = 0.7
-    s.penaltyLastN = 64
-    s.penaltyRepeat = 1.1
-    s.penaltyFreq = 0.0
-    s.penaltyPresent = 0.0
-    s.seedMode = SEED_VARYING
-    s.seed = LLAMA_DEFAULT_SEED
-    return s
-end function
-
-public function cardAgentic() as SamplerSettings
-    dim s as SamplerSettings = customSettings()
-    s.topK = 40
-    s.topP = 0.9
-    s.topPMinKeep = 1
-    s.temp = 0.2
+    s.temp = 0.1
     s.penaltyLastN = 64
     s.penaltyRepeat = 1.0
     s.penaltyFreq = 0.0
-    s.penaltyPresent = 0.0
+    s.penaltyPresent = 1.5
     s.seedMode = SEED_VARYING
     s.seed = LLAMA_DEFAULT_SEED
     return s
 end function
 
-public function villageProse() as SamplerSettings
-    dim s as SamplerSettings = customSettings()
+public function SamplerSettings.agentic() as SamplerSettings
+    dim s as SamplerSettings = SamplerSettings.custom()
     s.topK = 40
     s.topP = 0.9
     s.topPMinKeep = 1
-    s.temp = 0.8
+    s.temp = 1.0
     s.penaltyLastN = 64
-    s.penaltyRepeat = 1.15
+    s.penaltyRepeat = 1.0
     s.penaltyFreq = 0.0
     s.penaltyPresent = 0.0
     s.seedMode = SEED_VARYING

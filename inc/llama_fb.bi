@@ -62,8 +62,8 @@ namespace llama_fb
     ''
     '' The wrapper supplies the model vocabulary size when constructing penalties,
     '' so callers never pass n_vocab. Obtain a ready-to-use record from
-    '' cardGeneral(), cardAgentic(), villageProse(), or customSettings() and then
-    '' adjust fields as needed.
+    '' SamplerSettings.general(), SamplerSettings.agentic(), or SamplerSettings.custom()
+    '' and then adjust fields as needed.
     type SamplerSettings
         '' Maximum number of top tokens considered (top-k). Default 40.
         as long   topK
@@ -89,35 +89,31 @@ namespace llama_fb
         as zstring ptr grammarStr
         '' Grammar root rule name. Defaults to "root" when a grammar is set.
         as zstring ptr grammarRoot
+
+        '' Returns the Raon card general-purpose preset.
+        ''
+        '' Values: topK 40, topP 0.9, topPMinKeep 1, temp 0.1, penaltyLastN 64,
+        '' penaltyRepeat 1.0, penaltyFreq 0.0, penaltyPresent 1.5, seedMode SEED_VARYING.
+        '' Source: Raon model card, general row.
+        '' @return A SamplerSettings record configured for general chat and prose.
+        declare static function general() as SamplerSettings
+
+        '' Returns the Raon card tool-use (agentic) preset.
+        ''
+        '' Values: topK 40, topP 0.9, topPMinKeep 1, temp 1.0, penaltyLastN 64,
+        '' penaltyRepeat 1.0, penaltyFreq 0.0, penaltyPresent 0.0, seedMode SEED_VARYING.
+        '' Source: Raon model card, tool-use row.
+        '' @return A SamplerSettings record configured for structured tool-style replies.
+        declare static function agentic() as SamplerSettings
+
+        '' Returns a neutral baseline preset for custom tuning.
+        ''
+        '' Values: topK 40, topP 0.9, topPMinKeep 1, temp 0.7, penaltyLastN 64,
+        '' penaltyRepeat 1.0, penaltyFreq 0.0, penaltyPresent 0.0, seedMode SEED_VARYING.
+        '' Source: neutral wrapper baseline (no grammar, varying seed).
+        '' @return A SamplerSettings record with no grammar and default seed policy.
+        declare static function custom() as SamplerSettings
     end type
-
-    '' Returns the default general-purpose sampling preset.
-    ''
-    '' Values: topK 40, topP 0.9, topPMinKeep 1, temp 0.7, penaltyLastN 64,
-    '' penaltyRepeat 1.1, penaltyFreq 0.0, penaltyPresent 0.0, seedMode SEED_VARYING.
-    '' @return A SamplerSettings record configured for general chat and prose.
-    declare function cardGeneral() as SamplerSettings
-
-    '' Returns a low-temperature sampling preset for agentic, structured output.
-    ''
-    '' Values: topK 40, topP 0.9, topPMinKeep 1, temp 0.2, penaltyLastN 64,
-    '' penaltyRepeat 1.0, penaltyFreq 0.0, penaltyPresent 0.0, seedMode SEED_VARYING.
-    '' @return A SamplerSettings record configured for deterministic tool-style replies.
-    declare function cardAgentic() as SamplerSettings
-
-    '' Returns a sampling preset tuned for descriptive village-style prose.
-    ''
-    '' Values: topK 40, topP 0.9, topPMinKeep 1, temp 0.8, penaltyLastN 64,
-    '' penaltyRepeat 1.15, penaltyFreq 0.0, penaltyPresent 0.0, seedMode SEED_VARYING.
-    '' @return A SamplerSettings record configured for varied descriptive text.
-    declare function villageProse() as SamplerSettings
-
-    '' Returns a neutral baseline sampling preset for custom tuning.
-    ''
-    '' Values: topK 40, topP 0.9, topPMinKeep 1, temp 0.7, penaltyLastN 64,
-    '' penaltyRepeat 1.0, penaltyFreq 0.0, penaltyPresent 0.0, seedMode SEED_VARYING.
-    '' @return A SamplerSettings record with no grammar and default seed policy.
-    declare function customSettings() as SamplerSettings
 
     '' ---- forward declarations ----
     '' Forward declaration that binds the public LlamaContext name to LlamaContextObj.
