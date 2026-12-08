@@ -27,6 +27,7 @@ demo-videos/
 .DS_Store
 examples/animal_tank_raw
 examples/rpg_village_raw
+examples/rpg_village
 examples/grammar_forge_raw
 examples/ask_the_codex_raw
 examples/text_adventure_raw

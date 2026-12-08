@@ -1,10 +1,6 @@
 # rpg_village — NPC dialogue and a distributed mystery
 
-Status: exists (examples/rpg_village.bas). The improvement pass landed
-Nov 24, 2026: marker-only unlocks with per-topic visibility and lenient
-matching, real NPC memory, sampler aligned to the model card, an ending
-(journal, accusation, resolution), and tone of address. Remaining known
-deficiencies are flagged under Limitations.
+Status: exists (examples/rpg_village.bas, the llama_fb wrapper version). `examples/rpg_village_raw.bas` is the low-level raw llama.cpp variant. The improvement pass landed Nov 24, 2026: marker-only unlocks with per-topic visibility and lenient matching, real NPC memory, sampler aligned to the model card, an ending (journal, accusation, resolution), and tone of address. Remaining known deficiencies are flagged under Limitations.
 
 ## What it showcases
 Dialogue as a game system rather than a chat window. Five NPCs hold a
