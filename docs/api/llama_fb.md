@@ -1,8 +1,8 @@
 # FreeBASIC documentation
 
 **Project:** llama_fb  
-**Generated:** 12-07-2026 18:55:24 by fbdoc 1.1.0  
-**Parts:** 13 | **Members:** 163
+**Generated:** 12-07-2026 19:27:23 by fbdoc 1.1.0  
+**Parts:** 13 | **Members:** 162
 
 ## Contents
 
@@ -64,7 +64,7 @@ For normalized vectors this is the dot product. The result is meaningful only wh
 @param b Second normalized vector.  
 @param n Number of elements in each vector.
 
-<sub>inc/llama_fb.bi:832</sub>
+<sub>inc/llama_fb.bi:829</sub>
 
 ### cosine
 
@@ -79,7 +79,7 @@ Both embeddings must be L2-normalized and produced by the same model/profile con
 @param a First embedding.  
 @param b Second embedding.
 
-<sub>inc/llama_fb.bi:841</sub>
+<sub>inc/llama_fb.bi:838</sub>
 
 ### Fields and constants
 
@@ -393,7 +393,7 @@ Any previously owned context is freed first. On failure returns false and sets l
 ### ask
 
 ```freebasic
-function ask(byref systemPrompt as const string, byref userPrompt as const string, byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byref outText as string) returns(boolean)
+function ask(byref systemPrompt as const string, byref userPrompt as const string, byref settings as const SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byref outText as string) returns(boolean)
 ```
 
 Generates a one-shot assistant reply for a system and user prompt.
@@ -406,7 +406,7 @@ Clears KV/memory before each call. The prompt is formatted with ChatML markers a
 |---|---|---|---|---|
 | `systemPrompt` | `const string` | byref |  | System instruction for the turn. |
 | `userPrompt` | `const string` | byref |  | User message for the turn. |
-| `settings` | `SamplerSettings` | byref |  | Sampling and grammar settings for generation. |
+| `settings` | `const SamplerSettings` | byref |  | Sampling and grammar settings for generation. |
 | `maxTokens` | `long` | byval | 256 | Maximum number of tokens to generate. |
 | `asciiOnly` | `boolean` | byval | false | When true, non-ASCII characters are filtered from output. |
 | `outText` | `string` | byref |  | Receives the assistant reply text (partial on failure). |
@@ -418,7 +418,7 @@ Clears KV/memory before each call. The prompt is formatted with ChatML markers a
 ### askStream
 
 ```freebasic
-function askStream(byref systemPrompt as const string, byref userPrompt as const string, byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0, byref outText as string) returns(boolean)
+function askStream(byref systemPrompt as const string, byref userPrompt as const string, byref settings as const SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0, byref outText as string) returns(boolean)
 ```
 
 Generates a one-shot assistant reply and streams pieces to a callback.
@@ -431,7 +431,7 @@ Behaves like ask() but invokes onToken for each generated text piece. Passing a 
 |---|---|---|---|---|
 | `systemPrompt` | `const string` | byref |  | System instruction for the turn. |
 | `userPrompt` | `const string` | byref |  | User message for the turn. |
-| `settings` | `SamplerSettings` | byref |  | Sampling and grammar settings for generation. |
+| `settings` | `const SamplerSettings` | byref |  | Sampling and grammar settings for generation. |
 | `maxTokens` | `long` | byval | 256 | Maximum number of tokens to generate. |
 | `asciiOnly` | `boolean` | byval | false | When true, non-ASCII characters are filtered from output. |
 | `onToken` | `TokenCallback` | byval | 0 | Callback invoked for each generated text piece, or 0 for none. |
@@ -625,7 +625,7 @@ Creates the llama_context, stores the system prompt, and seeds the transcript wi
 ### say
 
 ```freebasic
-function say(byref userText as const string, byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byref outText as string) returns(ChatStatus)
+function say(byref userText as const string, byref settings as const SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byref outText as string) returns(ChatStatus)
 ```
 
 Sends a user turn and generates an assistant reply.
@@ -639,7 +639,7 @@ CHAT_FAILED is terminal: after a mid-generation or mid-decode failure the KV cac
 | Parameter | Type | Direction | Default | Description |
 |---|---|---|---|---|
 | `userText` | `const string` | byref |  | User message to append to the conversation. |
-| `settings` | `SamplerSettings` | byref |  | Sampling and grammar settings for generation. |
+| `settings` | `const SamplerSettings` | byref |  | Sampling and grammar settings for generation. |
 | `maxTokens` | `long` | byval | 256 | Maximum number of tokens to generate. |
 | `asciiOnly` | `boolean` | byval | false | When true, non-ASCII characters are filtered from output. |
 | `outText` | `string` | byref |  | Receives the assistant reply text (partial on failure). |
@@ -651,7 +651,7 @@ CHAT_FAILED is terminal: after a mid-generation or mid-decode failure the KV cac
 ### sayStream
 
 ```freebasic
-function sayStream(byref userText as const string, byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0, byref outText as string) returns(ChatStatus)
+function sayStream(byref userText as const string, byref settings as const SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0, byref outText as string) returns(ChatStatus)
 ```
 
 Sends a user turn and streams the assistant reply pieces to a callback.
@@ -663,7 +663,7 @@ Behaves like say() but invokes onToken for each generated text piece. Passing a 
 | Parameter | Type | Direction | Default | Description |
 |---|---|---|---|---|
 | `userText` | `const string` | byref |  | User message to append to the conversation. |
-| `settings` | `SamplerSettings` | byref |  | Sampling and grammar settings for generation. |
+| `settings` | `const SamplerSettings` | byref |  | Sampling and grammar settings for generation. |
 | `maxTokens` | `long` | byval | 256 | Maximum number of tokens to generate. |
 | `asciiOnly` | `boolean` | byval | false | When true, non-ASCII characters are filtered from output. |
 | `onToken` | `TokenCallback` | byval | 0 | Callback invoked for each generated text piece, or 0 for none. |
@@ -856,7 +856,7 @@ Used by tool runners to record tool responses. The message is stored in the tran
 ### generateAssistantReply
 
 ```freebasic
-function generateAssistantReply(byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0, byref outText as string) returns(ChatStatus)
+function generateAssistantReply(byref settings as const SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0, byref outText as string) returns(ChatStatus)
 ```
 
 Generates an assistant reply from the current transcript without adding a user message.
@@ -869,7 +869,7 @@ CHAT_FAILED is terminal: after a mid-generation or mid-decode failure the KV cac
 
 | Parameter | Type | Direction | Default | Description |
 |---|---|---|---|---|
-| `settings` | `SamplerSettings` | byref |  | Sampling and grammar settings for generation. |
+| `settings` | `const SamplerSettings` | byref |  | Sampling and grammar settings for generation. |
 | `maxTokens` | `long` | byval | 256 | Maximum number of tokens to generate. |
 | `asciiOnly` | `boolean` | byval | false | When true, non-ASCII characters are filtered from output. |
 | `onToken` | `TokenCallback` | byval | 0 | Callback invoked for each generated text piece, or 0 for none. |
@@ -964,18 +964,6 @@ Returns false when the allocation fails. Callers must check the result and must 
 
 <sub>inc/llama_fb.bi:610</sub>
 
-### buildPrompt
-
-```freebasic
-function buildPrompt() returns(string)
-```
-
-Builds a prompt string from the current transcript.
-
-**Returns** `string` &mdash; The formatted prompt text.
-
-<sub>inc/llama_fb.bi:613</sub>
-
 ### tokenizeText
 
 ```freebasic
@@ -992,7 +980,7 @@ Tokenizes text into a newly allocated token array.
 
 **Returns** `llama_token ptr` &mdash; A newly allocated token array, or null on failure.
 
-<sub>inc/llama_fb.bi:619</sub>
+<sub>inc/llama_fb.bi:616</sub>
 
 ### decodeTokens
 
@@ -1010,19 +998,19 @@ Decodes tokens into the chat context starting at a KV position.
 
 **Returns** `boolean` &mdash; True on success, false on decode failure.
 
-<sub>inc/llama_fb.bi:625</sub>
+<sub>inc/llama_fb.bi:622</sub>
 
 ### generate
 
 ```freebasic
-function generate(byref settings as SamplerSettings, byval maxTokens as long, byval asciiOnly as boolean, byval onToken as TokenCallback, byval userData as any ptr, byref outText as string) returns(boolean)
+function generate(byref settings as const SamplerSettings, byval maxTokens as long, byval asciiOnly as boolean, byval onToken as TokenCallback, byval userData as any ptr, byref outText as string) returns(boolean)
 ```
 
 Runs the token generation loop and accumulates the reply text.
 
 | Parameter | Type | Direction | Default | Description |
 |---|---|---|---|---|
-| `settings` | `SamplerSettings` | byref |  | Sampling and grammar settings for generation. |
+| `settings` | `const SamplerSettings` | byref |  | Sampling and grammar settings for generation. |
 | `maxTokens` | `long` | byval |  | Maximum number of tokens to generate. |
 | `asciiOnly` | `boolean` | byval |  | When true, non-ASCII characters are filtered from output. |
 | `onToken` | `TokenCallback` | byval |  | Callback invoked for each generated text piece, or 0 for none. |
@@ -1031,7 +1019,7 @@ Runs the token generation loop and accumulates the reply text.
 
 **Returns** `boolean` &mdash; True on success, false on decode/generation failure.
 
-<sub>inc/llama_fb.bi:634</sub>
+<sub>inc/llama_fb.bi:631</sub>
 
 ### constructor
 
@@ -1045,7 +1033,7 @@ Non-copyable: owns a llama_context and heap storage.
 |---|---|---|---|---|
 | `` | `const LlamaChat` | byref |  |  |
 
-<sub>inc/llama_fb.bi:637</sub>
+<sub>inc/llama_fb.bi:634</sub>
 
 ### let
 
@@ -1059,7 +1047,7 @@ Non-copyable assignment operator.
 |---|---|---|---|---|
 | `` | `const LlamaChat` | byref |  |  |
 
-<sub>inc/llama_fb.bi:639</sub>
+<sub>inc/llama_fb.bi:636</sub>
 
 ### Fields and constants
 
@@ -1088,7 +1076,7 @@ Non-copyable assignment operator.
 
 ## Type Embedding
 
-`inc/llama_fb.bi:649` &middot; package `llama_fb`
+`inc/llama_fb.bi:646` &middot; package `llama_fb`
 
 Owns a contiguous embedding vector returned by the embedder.
 
@@ -1104,7 +1092,7 @@ function constructor()
 
 Constructs an empty embedding (data = 0, count = 0).
 
-<sub>inc/llama_fb.bi:656</sub>
+<sub>inc/llama_fb.bi:653</sub>
 
 ### constructor
 
@@ -1118,7 +1106,7 @@ Constructs a deep copy of another embedding.
 |---|---|---|---|---|
 | `other` | `const Embedding` | byref |  | Embedding to copy. |
 
-<sub>inc/llama_fb.bi:659</sub>
+<sub>inc/llama_fb.bi:656</sub>
 
 ### destructor
 
@@ -1128,7 +1116,7 @@ function destructor()
 
 Releases the owned buffer when it is not null.
 
-<sub>inc/llama_fb.bi:661</sub>
+<sub>inc/llama_fb.bi:658</sub>
 
 ### let
 
@@ -1146,7 +1134,7 @@ Frees the current buffer before copying. Safe under self-assignment.
 |---|---|---|---|---|
 | `other` | `const Embedding` | byref |  | Embedding to copy. |
 
-<sub>inc/llama_fb.bi:666</sub>
+<sub>inc/llama_fb.bi:663</sub>
 
 ### Fields and constants
 
@@ -1159,7 +1147,7 @@ Frees the current buffer before copying. Safe under self-assignment.
 
 ## Type LlamaEmbedder
 
-`inc/llama_fb.bi:677` &middot; package `llama_fb`
+`inc/llama_fb.bi:674` &middot; package `llama_fb`
 
 Computes text embeddings with a loaded GGUF embedding model.
 
@@ -1175,7 +1163,7 @@ function destructor()
 
 Destroys the embedder and frees the owned context and model.
 
-<sub>inc/llama_fb.bi:683</sub>
+<sub>inc/llama_fb.bi:680</sub>
 
 ### load
 
@@ -1197,7 +1185,7 @@ Applies the selected profile (pooling, context size, tokenization, and prefixes)
 
 **Returns** `boolean` &mdash; True on success, false on failure.
 
-<sub>inc/llama_fb.bi:694</sub>
+<sub>inc/llama_fb.bi:691</sub>
 
 ### loadQwen3Default
 
@@ -1219,7 +1207,7 @@ Uses the qwen3 profile (EMBED_QWEN3). The download uses curl and requires networ
 
 **Returns** `boolean` &mdash; True on success, false on failure.
 
-<sub>inc/llama_fb.bi:703</sub>
+<sub>inc/llama_fb.bi:700</sub>
 
 ### loadNomicDefault
 
@@ -1241,7 +1229,7 @@ Uses the nomic profile (EMBED_NOMIC). The download uses curl and requires networ
 
 **Returns** `boolean` &mdash; True on success, false on failure.
 
-<sub>inc/llama_fb.bi:712</sub>
+<sub>inc/llama_fb.bi:709</sub>
 
 ### embedDocument
 
@@ -1261,7 +1249,7 @@ Applies the profile's document prefix, computes the embedding, and L2 normalizes
 
 **Returns** `Embedding` &mdash; An owning embedding, or an empty embedding on failure.
 
-<sub>inc/llama_fb.bi:722</sub>
+<sub>inc/llama_fb.bi:719</sub>
 
 ### embedQuery
 
@@ -1281,7 +1269,7 @@ Applies the profile's query prefix, computes the embedding, and L2 normalizes it
 
 **Returns** `Embedding` &mdash; An owning embedding, or an empty embedding on failure.
 
-<sub>inc/llama_fb.bi:733</sub>
+<sub>inc/llama_fb.bi:730</sub>
 
 ### embedDocumentTo
 
@@ -1302,7 +1290,7 @@ Applies the profile's document prefix and writes an L2-normalized vector. On fai
 
 **Returns** `boolean` &mdash; True on success, false on failure.
 
-<sub>inc/llama_fb.bi:742</sub>
+<sub>inc/llama_fb.bi:739</sub>
 
 ### embedQueryTo
 
@@ -1323,7 +1311,7 @@ Applies the profile's query prefix and writes an L2-normalized vector. On failur
 
 **Returns** `boolean` &mdash; True on success, false on failure.
 
-<sub>inc/llama_fb.bi:751</sub>
+<sub>inc/llama_fb.bi:748</sub>
 
 ### lastError
 
@@ -1335,7 +1323,7 @@ Returns the last error message recorded by this embedder.
 
 **Returns** `string` &mdash; The error string, or an empty string when no error is recorded.
 
-<sub>inc/llama_fb.bi:755</sub>
+<sub>inc/llama_fb.bi:752</sub>
 
 ### embeddingSize
 
@@ -1347,7 +1335,7 @@ Returns the embedding vector dimension.
 
 **Returns** `long` &mdash; The number of single values in each embedding vector.
 
-<sub>inc/llama_fb.bi:759</sub>
+<sub>inc/llama_fb.bi:756</sub>
 
 ### handle
 
@@ -1363,7 +1351,7 @@ The handle is borrowed and non-owning. It remains valid only while this embedder
 
 **Returns** `llama_context ptr` &mdash; The raw context pointer, or null if not initialized.
 
-<sub>inc/llama_fb.bi:766</sub>
+<sub>inc/llama_fb.bi:763</sub>
 
 ### model
 
@@ -1379,7 +1367,7 @@ The handle is borrowed and non-owning. It remains valid only while this embedder
 
 **Returns** `llama_model ptr` &mdash; The raw model pointer, or null if not loaded.
 
-<sub>inc/llama_fb.bi:773</sub>
+<sub>inc/llama_fb.bi:770</sub>
 
 ### vocab
 
@@ -1395,7 +1383,7 @@ The handle is borrowed and non-owning. It remains valid only while this embedder
 
 **Returns** `const llama_vocab ptr` &mdash; The raw vocabulary pointer, or null if not loaded.
 
-<sub>inc/llama_fb.bi:780</sub>
+<sub>inc/llama_fb.bi:777</sub>
 
 ### profile
 
@@ -1407,7 +1395,7 @@ Returns the active embedding profile.
 
 **Returns** `EmbedProfileKind` &mdash; The selected EmbedProfileKind value.
 
-<sub>inc/llama_fb.bi:784</sub>
+<sub>inc/llama_fb.bi:781</sub>
 
 ### embedOne
 
@@ -1424,7 +1412,7 @@ Computes an embedding for prepared text into a caller buffer.
 
 **Returns** `boolean` &mdash; True on success, false on failure.
 
-<sub>inc/llama_fb.bi:816</sub>
+<sub>inc/llama_fb.bi:813</sub>
 
 ### constructor
 
@@ -1438,7 +1426,7 @@ Non-copyable: owns llama_model and llama_context handles.
 |---|---|---|---|---|
 | `` | `const LlamaEmbedder` | byref |  |  |
 
-<sub>inc/llama_fb.bi:819</sub>
+<sub>inc/llama_fb.bi:816</sub>
 
 ### let
 
@@ -1452,7 +1440,7 @@ Non-copyable assignment operator.
 |---|---|---|---|---|
 | `` | `const LlamaEmbedder` | byref |  |  |
 
-<sub>inc/llama_fb.bi:821</sub>
+<sub>inc/llama_fb.bi:818</sub>
 
 ### Fields and constants
 
@@ -1474,7 +1462,7 @@ Non-copyable assignment operator.
 
 ## Type LlamaToolDef
 
-`inc/llama_fb.bi:861` &middot; package `llama_fb`
+`inc/llama_fb.bi:858` &middot; package `llama_fb`
 
 Describes one registered tool and its handler.
 
@@ -1492,7 +1480,7 @@ Describes one registered tool and its handler.
 
 ## Type LlamaToolCall
 
-`inc/llama_fb.bi:875` &middot; package `llama_fb`
+`inc/llama_fb.bi:872` &middot; package `llama_fb`
 
 Parsed tool call extracted from model output.
 
@@ -1509,7 +1497,7 @@ Parsed tool call extracted from model output.
 
 ## Type LlamaTools
 
-`inc/llama_fb.bi:892` &middot; package `llama_fb`
+`inc/llama_fb.bi:889` &middot; package `llama_fb`
 
 Registers tool handlers and runs a parse/dispatch tool loop.
 
@@ -1525,7 +1513,7 @@ function destructor()
 
 Destroys the tool registry and frees its storage.
 
-<sub>inc/llama_fb.bi:898</sub>
+<sub>inc/llama_fb.bi:895</sub>
 
 ### add
 
@@ -1549,7 +1537,7 @@ On failure returns false and sets lastError() (for example when handler is null)
 
 **Returns** `boolean` &mdash; True on success, false on failure.
 
-<sub>inc/llama_fb.bi:910</sub>
+<sub>inc/llama_fb.bi:907</sub>
 
 ### count
 
@@ -1561,7 +1549,7 @@ Returns the number of registered tools.
 
 **Returns** `long` &mdash; The registered tool count.
 
-<sub>inc/llama_fb.bi:914</sub>
+<sub>inc/llama_fb.bi:911</sub>
 
 ### lastError
 
@@ -1573,7 +1561,7 @@ Returns the last error message recorded by this tool registry.
 
 **Returns** `string` &mdash; The error string, or an empty string when no error is recorded.
 
-<sub>inc/llama_fb.bi:918</sub>
+<sub>inc/llama_fb.bi:915</sub>
 
 ### definitionsJson
 
@@ -1589,7 +1577,7 @@ The array is suitable for prompt injection. Each entry contains the tool name, d
 
 **Returns** `string` &mdash; A JSON array string, or "[]" when no tools are registered.
 
-<sub>inc/llama_fb.bi:925</sub>
+<sub>inc/llama_fb.bi:922</sub>
 
 ### parseToolCall
 
@@ -1609,7 +1597,7 @@ Tries the tag format first (<tool_call> / <function=name> / parameter blocks) an
 
 **Returns** `LlamaToolCall` &mdash; The parsed tool call result.
 
-<sub>inc/llama_fb.bi:934</sub>
+<sub>inc/llama_fb.bi:931</sub>
 
 ### dispatch
 
@@ -1629,12 +1617,12 @@ Runs the handler by name and returns its result string. For an invalid call, unk
 
 **Returns** `string` &mdash; The handler result, or an error string.
 
-<sub>inc/llama_fb.bi:943</sub>
+<sub>inc/llama_fb.bi:940</sub>
 
 ### runTools
 
 ```freebasic
-function runTools(byref chat as LlamaChat, byref settings as SamplerSettings, byval maxTokens as long = 256, byval maxRounds as long = 4, byval asciiOnly as boolean = false) returns(string)
+function runTools(byref chat as LlamaChat, byref settings as const SamplerSettings, byval maxTokens as long = 256, byval maxRounds as long = 4, byval asciiOnly as boolean = false) returns(string)
 ```
 
 Runs a tool-call loop on a chat until a non-tool reply is produced.
@@ -1646,14 +1634,14 @@ Parses the latest assistant reply in the chat. When it is a tool call, the call 
 | Parameter | Type | Direction | Default | Description |
 |---|---|---|---|---|
 | `chat` | `LlamaChat` | byref |  | Chat session to drive. The last assistant message is inspected first. |
-| `settings` | `SamplerSettings` | byref |  | Sampling and grammar settings for generation. |
+| `settings` | `const SamplerSettings` | byref |  | Sampling and grammar settings for generation. |
 | `maxTokens` | `long` | byval | 256 | Maximum number of tokens to generate per reply. |
 | `maxRounds` | `long` | byval | 4 | Maximum number of tool dispatch rounds. |
 | `asciiOnly` | `boolean` | byval | false | When true, non-ASCII characters are filtered from output. |
 
 **Returns** `string` &mdash; The final assistant reply text.
 
-<sub>inc/llama_fb.bi:959</sub>
+<sub>inc/llama_fb.bi:956</sub>
 
 ### lastToolCallCount
 
@@ -1665,7 +1653,7 @@ Returns the number of tool invocations performed by the last runTools() call.
 
 **Returns** `long` &mdash; The tool call count from the most recent runTools() execution.
 
-<sub>inc/llama_fb.bi:963</sub>
+<sub>inc/llama_fb.bi:960</sub>
 
 ### ensureCap
 
@@ -1679,7 +1667,7 @@ Ensures the tool definition array can hold the requested number of tools.
 |---|---|---|---|---|
 | `need` | `long` | byval |  | Required tool capacity. |
 
-<sub>inc/llama_fb.bi:979</sub>
+<sub>inc/llama_fb.bi:976</sub>
 
 ### constructor
 
@@ -1693,7 +1681,7 @@ Non-copyable: owns the tool definitions array.
 |---|---|---|---|---|
 | `` | `const LlamaTools` | byref |  |  |
 
-<sub>inc/llama_fb.bi:982</sub>
+<sub>inc/llama_fb.bi:979</sub>
 
 ### let
 
@@ -1707,7 +1695,7 @@ Non-copyable assignment operator.
 |---|---|---|---|---|
 | `` | `const LlamaTools` | byref |  |  |
 
-<sub>inc/llama_fb.bi:984</sub>
+<sub>inc/llama_fb.bi:981</sub>
 
 ### Fields and constants
 

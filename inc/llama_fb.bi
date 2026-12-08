@@ -261,7 +261,7 @@ namespace llama_fb
             '' @param asciiOnly When true, non-ASCII characters are filtered from output.
             '' @param outText Receives the assistant reply text (partial on failure).
             '' @return True on success, false on failure.
-            declare function ask(byref systemPrompt as const string, byref userPrompt as const string, byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byref outText as string) as boolean
+            declare function ask(byref systemPrompt as const string, byref userPrompt as const string, byref settings as const SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byref outText as string) as boolean
 
             '' Generates a one-shot assistant reply and streams pieces to a callback.
             ''
@@ -278,7 +278,7 @@ namespace llama_fb
             '' @param userData Caller pointer forwarded to onToken.
             '' @param outText Receives the assistant reply text (partial on failure).
             '' @return True on success, false on failure.
-            declare function askStream(byref systemPrompt as const string, byref userPrompt as const string, byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0, byref outText as string) as boolean
+            declare function askStream(byref systemPrompt as const string, byref userPrompt as const string, byref settings as const SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0, byref outText as string) as boolean
 
             '' Returns the last error message recorded by this context.
             '' @return The error string, or an empty string when no error is recorded.
@@ -415,7 +415,7 @@ namespace llama_fb
             '' @param asciiOnly When true, non-ASCII characters are filtered from output.
             '' @param outText Receives the assistant reply text (partial on failure).
             '' @return A ChatStatus value describing the turn outcome.
-            declare function say(byref userText as const string, byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byref outText as string) as ChatStatus
+            declare function say(byref userText as const string, byref settings as const SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byref outText as string) as ChatStatus
 
             '' Sends a user turn and streams the assistant reply pieces to a callback.
             ''
@@ -431,7 +431,7 @@ namespace llama_fb
             '' @param userData Caller pointer forwarded to onToken.
             '' @param outText Receives the assistant reply text (partial on failure).
             '' @return A ChatStatus value describing the turn outcome.
-            declare function sayStream(byref userText as const string, byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0, byref outText as string) as ChatStatus
+            declare function sayStream(byref userText as const string, byref settings as const SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0, byref outText as string) as ChatStatus
 
             '' Returns the status of the last say() or generation operation.
             '' @return A ChatStatus value describing the last turn outcome.
@@ -530,7 +530,7 @@ namespace llama_fb
             '' @param userData Caller pointer forwarded to onToken.
             '' @param outText Receives the assistant reply text (partial on failure).
             '' @return A ChatStatus value describing the turn outcome.
-            declare function generateAssistantReply(byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0, byref outText as string) as ChatStatus
+            declare function generateAssistantReply(byref settings as const SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0, byref outText as string) as ChatStatus
 
             '' Returns the underlying llama_context handle.
             ''
@@ -608,9 +608,6 @@ namespace llama_fb
             '' @param need Required token capacity.
             '' @return True on success, false when capacity could not be ensured.
             declare function ensureTokCap(byval need as long) as boolean
-            '' Builds a prompt string from the current transcript.
-            '' @return The formatted prompt text.
-            declare function buildPrompt() as string
             '' Tokenizes text into a newly allocated token array.
             '' @param text Text to tokenize.
             '' @param addSpecial Whether to add special tokens during tokenization.
@@ -631,7 +628,7 @@ namespace llama_fb
             '' @param userData Caller pointer forwarded to onToken.
             '' @param outText Receives the generated reply text.
             '' @return True on success, false on decode/generation failure.
-            declare function generate(byref settings as SamplerSettings, byval maxTokens as long, byval asciiOnly as boolean, byval onToken as TokenCallback, byval userData as any ptr, byref outText as string) as boolean
+            declare function generate(byref settings as const SamplerSettings, byval maxTokens as long, byval asciiOnly as boolean, byval onToken as TokenCallback, byval userData as any ptr, byref outText as string) as boolean
 
             '' Non-copyable: owns a llama_context and heap storage.
             declare constructor(byref as const LlamaChat)
@@ -956,7 +953,7 @@ namespace llama_fb
             '' @param maxRounds Maximum number of tool dispatch rounds.
             '' @param asciiOnly When true, non-ASCII characters are filtered from output.
             '' @return The final assistant reply text.
-            declare function runTools(byref chat as LlamaChat, byref settings as SamplerSettings, byval maxTokens as long = 256, byval maxRounds as long = 4, byval asciiOnly as boolean = false) as string
+            declare function runTools(byref chat as LlamaChat, byref settings as const SamplerSettings, byval maxTokens as long = 256, byval maxRounds as long = 4, byval asciiOnly as boolean = false) as string
 
             '' Returns the number of tool invocations performed by the last runTools() call.
             '' @return The tool call count from the most recent runTools() execution.

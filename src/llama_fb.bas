@@ -1,6 +1,7 @@
 #include once "llama_fb.bi"
 #include once "crt.bi"
 #include once "json.bi"
+#include once "dir.bi"
 
 '' C-compatible context params (FB enums are 64-bit; C enums are 32-bit, so use Long).
 '' Same workaround as ask_the_codex.bas for the raon fork.
@@ -84,24 +85,123 @@ private function filter_ascii(byref src as const string) as string
     return out
 end function
 
-'' ensure a model file exists at modelPath (download if missing)
-private function ensure_model_file(byref modelPath as const string, byref url as const string, byref errMsg as string) as boolean
-    dim slashPos as integer = instrrev(modelPath, "/")
-    if slashPos <= 0 then slashPos = instrrev(modelPath, chr(92))
-    if slashPos > 0 then
-        dim parentDir as string = left(modelPath, slashPos - 1)
-        if len(parentDir) > 0 then
-            if dir(parentDir) = "" then mkdir parentDir
+private function shell_quote_posix(byref s as const string) as string
+    dim out as string = "'"
+    for i as integer = 1 to len(s)
+        dim ch as integer = asc(mid(s, i, 1))
+        if ch = 39 then
+            out += "'"
+            out += chr(92)
+            out += "'"
+            out += "'"
+        else
+            out += chr(ch)
         end if
+    next
+    out += "'"
+    return out
+end function
+
+private function is_directory(byref p as const string) as boolean
+    dim s as string = dir(p, fbDirectory)
+    return (len(s) > 0)
+end function
+
+private function ensure_parent_dir(byref filePath as const string, byref errMsg as string) as boolean
+    dim slashPos as integer = instrrev(filePath, "/")
+    dim bslashPos as integer = instrrev(filePath, chr(92))
+    if bslashPos > slashPos then slashPos = bslashPos
+    if slashPos <= 0 then return true
+
+    dim parentDir as string = left(filePath, slashPos - 1)
+    if len(parentDir) = 0 then return true
+    if len(parentDir) = 2 then
+        if mid(parentDir, 2, 1) = ":" then return true
     end if
-    if dir(modelPath) = "" then
-        dim cmd as string = "curl -L -o " + modelPath + " " + url
-        shell cmd
-        if dir(modelPath) = "" then
-            errMsg = "Model download failed: " + modelPath
+
+    dim start as integer = 1
+    if left(parentDir, 1) = "/" or left(parentDir, 1) = chr(92) then start = 2
+    if len(parentDir) >= 3 then
+        if mid(parentDir, 2, 1) = ":" then start = 4
+    end if
+
+    for i as integer = start to len(parentDir)
+        dim ch as string = mid(parentDir, i, 1)
+        if ch = "/" or ch = chr(92) then
+            dim part as string = left(parentDir, i - 1)
+            if len(part) > 0 then
+                if is_directory(part) = false then
+                    if mkdir(part) <> 0 then
+                        errMsg = "Failed to create directory: " + part + " (for model path: " + filePath + ")"
+                        return false
+                    end if
+                end if
+            end if
+        end if
+    next
+
+    if is_directory(parentDir) = false then
+        if mkdir(parentDir) <> 0 then
+            errMsg = "Failed to create directory: " + parentDir + " (for model path: " + filePath + ")"
             return false
         end if
     end if
+
+    return true
+end function
+
+'' ensure a model file exists at modelPath (download if missing)
+private function ensure_model_file(byref modelPath as const string, byref url as const string, byref errMsg as string) as boolean
+    if dir(modelPath) <> "" then return true
+
+    dim dirErr as string = ""
+    if ensure_parent_dir(modelPath, dirErr) = false then
+        errMsg = dirErr
+        return false
+    end if
+
+    dim cmd as string = "curl -fL -o " + shell_quote_posix(modelPath) + " " + shell_quote_posix(url)
+    dim rc as long = shell(cmd)
+    if rc <> 0 then
+        if dir(modelPath) <> "" then kill modelPath
+        if rc = 127 then
+            errMsg = "curl command not found; cannot download model: " + modelPath
+        else
+            errMsg = "curl download failed (exit code " + str(rc) + ") for " + modelPath + " from " + url
+        end if
+        return false
+    end if
+
+    if dir(modelPath) = "" then
+        errMsg = "Download completed but model file is missing: " + modelPath
+        return false
+    end if
+
+    dim f as integer = freefile()
+    if open(modelPath for binary access read as #f) <> 0 then
+        if dir(modelPath) <> "" then kill modelPath
+        errMsg = "Downloaded model file could not be opened: " + modelPath
+        return false
+    end if
+    dim sz as longint = lof(f)
+    dim magic as string = ""
+    if sz >= 4 then
+        magic = space(4)
+        get #f, 1, magic
+    end if
+    close #f
+
+    if sz <= 0 then
+        if dir(modelPath) <> "" then kill modelPath
+        errMsg = "Downloaded model file is empty: " + modelPath
+        return false
+    end if
+    if magic <> "GGUF" then
+        if dir(modelPath) <> "" then kill modelPath
+        errMsg = "Downloaded file is not a valid GGUF model: " + modelPath
+        return false
+    end if
+
     return true
 end function
 
@@ -156,7 +256,7 @@ public function SamplerSettings.agentic() as SamplerSettings
     return s
 end function
 
-private function build_sampler_chain(byval vocab as const llama_vocab ptr, byref settings as SamplerSettings) as llama_sampler ptr
+private function build_sampler_chain(byval vocab as const llama_vocab ptr, byref settings as const SamplerSettings) as llama_sampler ptr
     dim sparams as llama_sampler_chain_params = llama_sampler_chain_default_params()
     dim smp as llama_sampler ptr = llama_sampler_chain_init(sparams)
     if smp = 0 then return 0
@@ -368,11 +468,11 @@ private function LlamaContext.decodePrompt(byval toks as llama_token ptr, byval 
     return true
 end function
 
-public function LlamaContext.ask(byref systemPrompt as const string, byref userPrompt as const string, byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byref outText as string) as boolean
+public function LlamaContext.ask(byref systemPrompt as const string, byref userPrompt as const string, byref settings as const SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byref outText as string) as boolean
     return this.askStream(systemPrompt, userPrompt, settings, maxTokens, asciiOnly, 0, 0, outText)
 end function
 
-public function LlamaContext.askStream(byref systemPrompt as const string, byref userPrompt as const string, byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0, byref outText as string) as boolean
+public function LlamaContext.askStream(byref systemPrompt as const string, byref userPrompt as const string, byref settings as const SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0, byref outText as string) as boolean
     outText = ""
     if _ctx = 0 orelse _model = 0 orelse _vocab = 0 then
         _err = "Context is not initialized"
@@ -739,7 +839,7 @@ private function LlamaChat.decodeTokens(byval toks as llama_token ptr, byval nTo
     return true
 end function
 
-private function LlamaChat.generate(byref settings as SamplerSettings, byval maxTokens as long, byval asciiOnly as boolean, byval onToken as TokenCallback, byval userData as any ptr, byref outText as string) as boolean
+private function LlamaChat.generate(byref settings as const SamplerSettings, byval maxTokens as long, byval asciiOnly as boolean, byval onToken as TokenCallback, byval userData as any ptr, byref outText as string) as boolean
     outText = ""
     dim smp as llama_sampler ptr = build_sampler_chain(_vocab, settings)
     if smp = 0 then
@@ -818,11 +918,11 @@ private function format_assistant_prefill() as string
     return "<|im_start|>assistant" + chr(10) + "<think></think>" + chr(10) + chr(10)
 end function
 
-public function LlamaChat.say(byref userText as const string, byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byref outText as string) as ChatStatus
+public function LlamaChat.say(byref userText as const string, byref settings as const SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byref outText as string) as ChatStatus
     return this.sayStream(userText, settings, maxTokens, asciiOnly, 0, 0, outText)
 end function
 
-public function LlamaChat.sayStream(byref userText as const string, byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0, byref outText as string) as ChatStatus
+public function LlamaChat.sayStream(byref userText as const string, byref settings as const SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0, byref outText as string) as ChatStatus
     outText = ""
     if _ctx = 0 orelse _model = 0 orelse _vocab = 0 then
         _err = "Chat is not initialized"
@@ -843,7 +943,7 @@ public function LlamaChat.sayStream(byref userText as const string, byref settin
     return this.generateAssistantReply(settings, maxTokens, asciiOnly, onToken, userData, outText)
 end function
 
-public function LlamaChat.generateAssistantReply(byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0, byref outText as string) as ChatStatus
+public function LlamaChat.generateAssistantReply(byref settings as const SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0, byref outText as string) as ChatStatus
     outText = ""
     if _ctx = 0 orelse _model = 0 orelse _vocab = 0 then
         _err = "Chat is not initialized"
@@ -1117,6 +1217,8 @@ public function LlamaEmbedder.load(byref path as const string, byval profileKind
         llama_model_free(_model)
         _model = 0
     end if
+    _vocab = 0
+    _nEmbd = 0
 
     _profile = profileKind
     apply_embed_profile(profileKind, _poolingType, _nCtx, _addSpecial, _appendEos, _docPrefix, _queryPrefix)
@@ -1145,6 +1247,7 @@ public function LlamaEmbedder.load(byref path as const string, byval profileKind
         llama_model_free(_model)
         _model = 0
         _vocab = 0
+        _nEmbd = 0
         return false
     end if
 
@@ -1711,7 +1814,7 @@ public function LlamaTools.dispatch(byref tc as const LlamaToolCall) as string
     return "Error: unknown tool '" + tc.name + "'"
 end function
 
-public function LlamaTools.runTools(byref chat as LlamaChat, byref settings as SamplerSettings, byval maxTokens as long = 256, byval maxRounds as long = 4, byval asciiOnly as boolean = false) as string
+public function LlamaTools.runTools(byref chat as LlamaChat, byref settings as const SamplerSettings, byval maxTokens as long = 256, byval maxRounds as long = 4, byval asciiOnly as boolean = false) as string
     _lastCallCount = 0
     _err = ""
 
