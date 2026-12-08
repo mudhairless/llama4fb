@@ -541,7 +541,6 @@ public function LlamaContext.askStream(byref systemPrompt as const string, byref
 
     while nGen < maxTokens
         dim tok as llama_token = llama_sampler_sample(smp, _ctx, -1)
-        llama_sampler_accept(smp, tok)
         if llama_token_is_eog(_vocab, tok) then exit while
 
         dim pbuf as zstring ptr = callocate(512)
@@ -878,7 +877,6 @@ private function LlamaChat.generate(byref settings as const SamplerSettings, byv
     dim nGen as long = 0
     while nGen < maxTokens
         dim tok as llama_token = llama_sampler_sample(smp, _ctx, -1)
-        llama_sampler_accept(smp, tok)
         if llama_token_is_eog(_vocab, tok) then
             '' Store EOG in token history? not necessary; session save stores tokens we pass.
             exit while

@@ -3,6 +3,7 @@ lib/
 examples/hello_llama
 examples/animal_tank
 examples/ask_the_codex
+examples/grammar_forge
 examples/*.mp4
 examples/debug_cmd.txt
 examples/*.log

@@ -1,9 +1,11 @@
 # grammar_forge — guaranteed-parseable generation
 
 Status: built Nov 24, 2026 (llama4fb a8a36274, seed fix dd79cca).
-File: examples/grammar_forge.bas. Demo gate: 100 generations, 100 parsed,
-0 failures, 100 distinct outputs; the --no-grammar counter-run failed
-100 of 100. Owner play-test confirmed variety after the seed fix.
+File: examples/grammar_forge.bas (llama_fb wrapper version). Low-level
+(raw llama.cpp) variant: examples/grammar_forge_raw.bas. Demo gate: 100
+generations, 100 parsed, 0 failures, 100 distinct outputs; the
+--no-grammar counter-run failed 100 of 100. Owner play-test confirmed
+variety after the seed fix.
 
 ## What it showcases
 The grammar sampler (llama_sampler_init_grammar with a GBNF grammar): the
