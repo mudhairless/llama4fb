@@ -831,11 +831,13 @@ namespace llama_fb
     '' Computes the cosine similarity of two embeddings.
     ''
     '' Both embeddings must be L2-normalized and produced by the same model/profile
-    '' convention. Returns 0 when either embedding is empty or the counts differ.
+    '' convention. On success writes the similarity to outSim and returns true.
+    '' Returns false when either embedding is empty or the counts differ.
     '' @param a First embedding.
     '' @param b Second embedding.
-    '' @return The cosine similarity value.
-    declare function cosine overload(byref a as const Embedding, byref b as const Embedding) as single
+    '' @param outSim Receives the cosine similarity on success.
+    '' @return True on success, false when either embedding is empty or the counts differ.
+    declare function cosine overload(byref a as const Embedding, byref b as const Embedding, byref outSim as single) as boolean
 
     '' ---- minimal tool runner ----
     ''
@@ -935,8 +937,14 @@ namespace llama_fb
             '' Runs the handler by name and returns its result string. For an invalid call,
             '' unknown tool, or missing handler, returns an error string and sets lastError()
             '' without ending the program.
+            ''
+            '' Result contract: a result beginning with "Error:" means a dispatch failure
+            '' occurred and lastError() holds the dispatch error; anything else is the
+            '' handler's own output returned verbatim. Handler results should not begin
+            '' with "Error:" unless the handler intends to report its own failure in that
+            '' form.
             '' @param tc Parsed tool call to dispatch.
-            '' @return The handler result, or an error string.
+            '' @return The handler result, or an error string beginning with "Error:" on dispatch failure.
             declare function dispatch(byref tc as const LlamaToolCall) as string
 
             '' Runs a tool-call loop on a chat until a non-tool reply is produced.

@@ -404,6 +404,14 @@ public function LlamaContext.init(byref m as LlamaModel, byval nCtx as long = 20
         _err = "Model is not loaded"
         return false
     end if
+    if nCtx <= 0 then
+        _err = "nCtx must be positive (got " + str(nCtx) + ")"
+        return false
+    end if
+    if nBatch <= 0 then
+        _err = "nBatch must be positive (got " + str(nBatch) + ")"
+        return false
+    end if
     dim cparams as llama_context_params = llama_context_default_params()
     cparams.n_ctx = culng(nCtx)
     cparams.n_batch = culng(nBatch)
@@ -476,6 +484,10 @@ public function LlamaContext.askStream(byref systemPrompt as const string, byref
     outText = ""
     if _ctx = 0 orelse _model = 0 orelse _vocab = 0 then
         _err = "Context is not initialized"
+        return false
+    end if
+    if maxTokens <= 0 then
+        _err = "maxTokens must be positive (got " + str(maxTokens) + ")"
         return false
     end if
 
@@ -681,6 +693,21 @@ public function LlamaChat.init(byref m as LlamaModel, byref systemPrompt as cons
     _vocab = m.vocab
     if _model = 0 then
         _err = "Model is not loaded"
+        _status = CHAT_FAILED
+        return false
+    end if
+    if ctxSize <= 0 then
+        _err = "ctxSize must be positive (got " + str(ctxSize) + ")"
+        _status = CHAT_FAILED
+        return false
+    end if
+    if nBatch <= 0 then
+        _err = "nBatch must be positive (got " + str(nBatch) + ")"
+        _status = CHAT_FAILED
+        return false
+    end if
+    if reserveTokens < 0 then
+        _err = "reserveTokens must be zero or positive (got " + str(reserveTokens) + ")"
         _status = CHAT_FAILED
         return false
     end if
@@ -933,6 +960,11 @@ public function LlamaChat.sayStream(byref userText as const string, byref settin
         if _err = "" then _err = "Chat is in failed state; call init() to recover"
         return CHAT_FAILED
     end if
+    if maxTokens <= 0 then
+        _err = "maxTokens must be positive (got " + str(maxTokens) + ")"
+        _status = CHAT_FAILED
+        return _status
+    end if
 
     '' Append the user message to transcript.
     if this.appendMessage("user", userText) = false then
@@ -953,6 +985,11 @@ public function LlamaChat.generateAssistantReply(byref settings as const Sampler
     if _status = CHAT_FAILED then
         if _err = "" then _err = "Chat is in failed state; call init() to recover"
         return CHAT_FAILED
+    end if
+    if maxTokens <= 0 then
+        _err = "maxTokens must be positive (got " + str(maxTokens) + ")"
+        _status = CHAT_FAILED
+        return _status
     end if
 
     '' Build delta text from undecoded messages.
@@ -1499,10 +1536,12 @@ public function cosine(byval a as const single ptr, byval b as const single ptr,
     return csng(s)
 end function
 
-public function cosine(byref a as const Embedding, byref b as const Embedding) as single
-    if a.data = 0 orelse b.data = 0 then return 0.0f
-    if a.count <> b.count then return 0.0f
-    return cosine(a.data, b.data, a.count)
+public function cosine(byref a as const Embedding, byref b as const Embedding, byref outSim as single) as boolean
+    outSim = 0.0f
+    if a.data = 0 orelse b.data = 0 then return false
+    if a.count <> b.count then return false
+    outSim = cosine(a.data, b.data, a.count)
+    return true
 end function
 
 '' ------------------------------------------------------------
@@ -1570,33 +1609,6 @@ public function LlamaTools.lastToolCallCount() as long
     return _lastCallCount
 end function
 
-public function LlamaTools.definitionsJson() as string
-    if _count <= 0 then return "[]"
-    '' Ownership (fbejson): addChild() stores the JSONvalue pointer in a JSONpair
-    '' owned by the JSONobject; JSONpair destructor deletes that value. A JSONvalue
-    '' constructed from a JSONobject/JSONarray takes ownership and its destructor
-    '' deletes the child. JSONarray(items, count) takes ownership of the items
-    '' buffer and of each element; its destructor deletes every element then
-    '' delete[]s the buffer. So items must be allocated with new[] (not callocate),
-    '' and the array must own it (no manual deallocate).
-    dim items as json.JSONvalue ptr ptr = new json.JSONvalue ptr[_count]
-    for i as long = 0 to _count - 1
-        dim obj as json.JSONobject ptr = new json.JSONobject
-        obj->addChild("name", new json.JSONvalue(_defs[i].name))
-        obj->addChild("description", new json.JSONvalue(_defs[i].description))
-        dim pobj as json.JSONobject ptr = new json.JSONobject
-        if len(_defs[i].paramsJson) > 0 then
-            pobj->loadString(_defs[i].paramsJson)
-        end if
-        obj->addChild("parameters", new json.JSONvalue(pobj))
-        items[i] = new json.JSONvalue(obj)
-    next
-    dim arr as json.JSONarray ptr = new json.JSONarray(items, culng(_count))
-    dim out as string = cast(string, *arr)
-    delete arr
-    return out
-end function
-
 private function trim_ws(byref s as const string) as string
     dim t as string = s
     '' trim spaces, tabs, newlines, CR
@@ -1636,6 +1648,25 @@ private function json_escape_str(byref s as const string) as string
         end select
     next
     return out
+end function
+
+public function LlamaTools.definitionsJson() as string
+    if _count <= 0 then return "[]"
+    '' Build JSON manually. This avoids fbejson loadString(), whose parser
+    '' duplicates the first key and drops the last key when parsing an object
+    '' with multiple keys (see Round 4 investigation). The parameters value is
+    '' embedded as caller-supplied JSON text; an empty value becomes {}.
+    dim result as string = "["
+    for i as long = 0 to _count - 1
+        if i > 0 then result += ","
+        dim pjson as string = _defs[i].paramsJson
+        if len(pjson) = 0 then pjson = "{}"
+        result += "{""name"":""" + json_escape_str(_defs[i].name) + """"
+        result += ",""description"":""" + json_escape_str(_defs[i].description) + """"
+        result += ",""parameters"":" + pjson + "}"
+    next
+    result += "]"
+    return result
 end function
 
 public function LlamaTools.parseToolCall(byref modelOutput as const string) as LlamaToolCall
@@ -1817,6 +1848,10 @@ end function
 public function LlamaTools.runTools(byref chat as LlamaChat, byref settings as const SamplerSettings, byval maxTokens as long = 256, byval maxRounds as long = 4, byval asciiOnly as boolean = false) as string
     _lastCallCount = 0
     _err = ""
+    if maxRounds <= 0 then
+        _err = "maxRounds must be positive (got " + str(maxRounds) + ")"
+        return ""
+    end if
 
     dim lastReply as string = ""
     dim rounds as long = 0

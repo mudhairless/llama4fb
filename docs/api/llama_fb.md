@@ -1,7 +1,7 @@
 # FreeBASIC documentation
 
 **Project:** llama_fb  
-**Generated:** 12-07-2026 19:27:23 by fbdoc 1.1.0  
+**Generated:** 12-07-2026 19:44:23 by fbdoc 1.1.0  
 **Parts:** 13 | **Members:** 162
 
 ## Contents
@@ -75,11 +75,12 @@ function cosine()
 Computes the cosine similarity of two embeddings.
 
   
-Both embeddings must be L2-normalized and produced by the same model/profile convention. Returns 0 when either embedding is empty or the counts differ.  
+Both embeddings must be L2-normalized and produced by the same model/profile convention. On success writes the similarity to outSim and returns true. Returns false when either embedding is empty or the counts differ.  
 @param a First embedding.  
-@param b Second embedding.
+@param b Second embedding.  
+@param outSim Receives the cosine similarity on success.
 
-<sub>inc/llama_fb.bi:838</sub>
+<sub>inc/llama_fb.bi:840</sub>
 
 ### Fields and constants
 
@@ -1462,7 +1463,7 @@ Non-copyable assignment operator.
 
 ## Type LlamaToolDef
 
-`inc/llama_fb.bi:858` &middot; package `llama_fb`
+`inc/llama_fb.bi:860` &middot; package `llama_fb`
 
 Describes one registered tool and its handler.
 
@@ -1480,7 +1481,7 @@ Describes one registered tool and its handler.
 
 ## Type LlamaToolCall
 
-`inc/llama_fb.bi:872` &middot; package `llama_fb`
+`inc/llama_fb.bi:874` &middot; package `llama_fb`
 
 Parsed tool call extracted from model output.
 
@@ -1497,7 +1498,7 @@ Parsed tool call extracted from model output.
 
 ## Type LlamaTools
 
-`inc/llama_fb.bi:889` &middot; package `llama_fb`
+`inc/llama_fb.bi:891` &middot; package `llama_fb`
 
 Registers tool handlers and runs a parse/dispatch tool loop.
 
@@ -1513,7 +1514,7 @@ function destructor()
 
 Destroys the tool registry and frees its storage.
 
-<sub>inc/llama_fb.bi:895</sub>
+<sub>inc/llama_fb.bi:897</sub>
 
 ### add
 
@@ -1537,7 +1538,7 @@ On failure returns false and sets lastError() (for example when handler is null)
 
 **Returns** `boolean` &mdash; True on success, false on failure.
 
-<sub>inc/llama_fb.bi:907</sub>
+<sub>inc/llama_fb.bi:909</sub>
 
 ### count
 
@@ -1549,7 +1550,7 @@ Returns the number of registered tools.
 
 **Returns** `long` &mdash; The registered tool count.
 
-<sub>inc/llama_fb.bi:911</sub>
+<sub>inc/llama_fb.bi:913</sub>
 
 ### lastError
 
@@ -1561,7 +1562,7 @@ Returns the last error message recorded by this tool registry.
 
 **Returns** `string` &mdash; The error string, or an empty string when no error is recorded.
 
-<sub>inc/llama_fb.bi:915</sub>
+<sub>inc/llama_fb.bi:917</sub>
 
 ### definitionsJson
 
@@ -1577,7 +1578,7 @@ The array is suitable for prompt injection. Each entry contains the tool name, d
 
 **Returns** `string` &mdash; A JSON array string, or "[]" when no tools are registered.
 
-<sub>inc/llama_fb.bi:922</sub>
+<sub>inc/llama_fb.bi:924</sub>
 
 ### parseToolCall
 
@@ -1597,7 +1598,7 @@ Tries the tag format first (<tool_call> / <function=name> / parameter blocks) an
 
 **Returns** `LlamaToolCall` &mdash; The parsed tool call result.
 
-<sub>inc/llama_fb.bi:931</sub>
+<sub>inc/llama_fb.bi:933</sub>
 
 ### dispatch
 
@@ -1609,15 +1610,17 @@ Dispatches a parsed tool call to the matching registered handler.
 
   
 Runs the handler by name and returns its result string. For an invalid call, unknown tool, or missing handler, returns an error string and sets lastError() without ending the program.  
+  
+Result contract: a result beginning with "Error:" means a dispatch failure occurred and lastError() holds the dispatch error; anything else is the handler's own output returned verbatim. Handler results should not begin with "Error:" unless the handler intends to report its own failure in that form.  
 
 
 | Parameter | Type | Direction | Default | Description |
 |---|---|---|---|---|
 | `tc` | `const LlamaToolCall` | byref |  | Parsed tool call to dispatch. |
 
-**Returns** `string` &mdash; The handler result, or an error string.
+**Returns** `string` &mdash; The handler result, or an error string beginning with "Error:" on dispatch failure.
 
-<sub>inc/llama_fb.bi:940</sub>
+<sub>inc/llama_fb.bi:948</sub>
 
 ### runTools
 
@@ -1641,7 +1644,7 @@ Parses the latest assistant reply in the chat. When it is a tool call, the call 
 
 **Returns** `string` &mdash; The final assistant reply text.
 
-<sub>inc/llama_fb.bi:956</sub>
+<sub>inc/llama_fb.bi:964</sub>
 
 ### lastToolCallCount
 
@@ -1653,7 +1656,7 @@ Returns the number of tool invocations performed by the last runTools() call.
 
 **Returns** `long` &mdash; The tool call count from the most recent runTools() execution.
 
-<sub>inc/llama_fb.bi:960</sub>
+<sub>inc/llama_fb.bi:968</sub>
 
 ### ensureCap
 
@@ -1667,7 +1670,7 @@ Ensures the tool definition array can hold the requested number of tools.
 |---|---|---|---|---|
 | `need` | `long` | byval |  | Required tool capacity. |
 
-<sub>inc/llama_fb.bi:976</sub>
+<sub>inc/llama_fb.bi:984</sub>
 
 ### constructor
 
@@ -1681,7 +1684,7 @@ Non-copyable: owns the tool definitions array.
 |---|---|---|---|---|
 | `` | `const LlamaTools` | byref |  |  |
 
-<sub>inc/llama_fb.bi:979</sub>
+<sub>inc/llama_fb.bi:987</sub>
 
 ### let
 
@@ -1695,7 +1698,7 @@ Non-copyable assignment operator.
 |---|---|---|---|---|
 | `` | `const LlamaTools` | byref |  |  |
 
-<sub>inc/llama_fb.bi:981</sub>
+<sub>inc/llama_fb.bi:989</sub>
 
 ### Fields and constants
 
