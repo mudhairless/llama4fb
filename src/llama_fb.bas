@@ -545,14 +545,22 @@ public function LlamaContext.askStream(byref systemPrompt as const string, byref
 
         dim pbuf as zstring ptr = callocate(512)
         if pbuf = 0 then exit while
+        dim stopNow as boolean = false
         dim plen as long = llama_token_to_piece(_vocab, tok, pbuf, 512, 0, true)
         if plen > 0 then
             dim piece as string = left(*pbuf, plen)
             if asciiOnly then piece = filter_ascii(piece)
             result += piece
-            if onToken <> 0 then onToken(strptr(piece), userData)
+            if onToken <> 0 then
+                if onToken(strptr(piece), userData) = false then stopNow = true
+            end if
         end if
         deallocate(pbuf)
+        if stopNow then
+            nCur += 1
+            nGen += 1
+            exit while
+        end if
 
         dim b2 as llama_batch = llama_batch_init(1, 0, 1)
         dim t2 as llama_token ptr = b2.token
@@ -894,12 +902,15 @@ private function LlamaChat.generate(byref settings as const SamplerSettings, byv
 
         dim pbuf as zstring ptr = callocate(512)
         if pbuf = 0 then exit while
+        dim stopNow as boolean = false
         dim plen as long = llama_token_to_piece(_vocab, tok, pbuf, 512, 0, true)
         if plen > 0 then
             dim piece as string = left(*pbuf, plen)
             if asciiOnly then piece = filter_ascii(piece)
             outText += piece
-            if onToken <> 0 then onToken(strptr(piece), userData)
+            if onToken <> 0 then
+                if onToken(strptr(piece), userData) = false then stopNow = true
+            end if
         end if
         deallocate(pbuf)
 
@@ -928,6 +939,7 @@ private function LlamaChat.generate(byref settings as const SamplerSettings, byv
         end if
         nCur += 1
         nGen += 1
+        if stopNow then exit while
     wend
 
     _nPast = nCur

@@ -239,10 +239,13 @@ namespace llama_fb
     '' Receives one generated text piece during streaming generation.
     ''
     '' The callback is invoked for each decoded text fragment in order. The tokenText
-    '' pointer is valid only for the duration of the call.
+    '' pointer is valid only for the duration of the call. Return true to continue
+    '' generation, or false to stop it. Stopping is not an error: the streaming call
+    '' returns its normal success result with the text accumulated so far.
     '' @param tokenText Null-terminated text fragment for the generated token piece.
     '' @param userData Caller-supplied pointer passed through from the ask/say call.
-    type TokenCallback as sub(byval tokenText as const zstring ptr, byval userData as any ptr)
+    '' @return True to continue generation, false to stop it.
+    type TokenCallback as function(byval tokenText as const zstring ptr, byval userData as any ptr) as boolean
 
     '' ---- context (one-shot ask) ----
 
@@ -287,18 +290,20 @@ namespace llama_fb
             '' Generates a one-shot assistant reply and streams pieces to a callback.
             ''
             '' Behaves like ask() but invokes onToken for each generated text piece.
-            '' Passing a null callback is equivalent to ask(). On success returns true and
-            '' writes the reply to outText. On failure returns false, sets lastError(), and
-            '' writes any partial text produced before the failure to outText.
+            '' Passing a null callback is equivalent to ask(). The callback returns true to
+            '' continue or false to stop generation; stopping is not an error and returns
+            '' true with the text accumulated so far in outText. On failure returns false,
+            '' sets lastError(), and writes any partial text produced before the failure to
+            '' outText.
             '' @param systemPrompt System instruction for the turn.
             '' @param userPrompt User message for the turn.
             '' @param settings Sampling and grammar settings for generation.
             '' @param maxTokens Maximum number of tokens to generate.
             '' @param asciiOnly When true, non-ASCII characters are filtered from output.
-            '' @param onToken Callback invoked for each generated text piece, or 0 for none.
+            '' @param onToken Callback invoked for each generated text piece, or 0 for none. Return true to continue, false to stop.
             '' @param userData Caller pointer forwarded to onToken.
-            '' @param outText Receives the assistant reply text (partial on failure).
-            '' @return True on success, false on failure.
+            '' @param outText Receives the assistant reply text (partial on failure or stop).
+            '' @return True on success (including a callback stop), false on failure.
             declare function askStream(byref systemPrompt as const string, byref userPrompt as const string, byref settings as const SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0, byref outText as string) as boolean
 
             '' Returns the last error message recorded by this context.
@@ -441,16 +446,19 @@ namespace llama_fb
             '' Sends a user turn and streams the assistant reply pieces to a callback.
             ''
             '' Behaves like say() but invokes onToken for each generated text piece.
-            '' Passing a null callback is equivalent to say(). On CHAT_FULL the undecoded
-            '' user message is rolled back and the chat remains usable. CHAT_FAILED is
-            '' terminal; call init() again to recover.
+            '' Passing a null callback is equivalent to say(). The callback returns true to
+            '' continue or false to stop generation; stopping is not an error. On a callback
+            '' stop the partial reply is finalized like a completed reply (transcript and KV
+            '' state stay consistent) and the call returns CHAT_OK with the partial text in
+            '' outText. On CHAT_FULL the undecoded user message is rolled back and the chat
+            '' remains usable. CHAT_FAILED is terminal; call init() again to recover.
             '' @param userText User message to append to the conversation.
             '' @param settings Sampling and grammar settings for generation.
             '' @param maxTokens Maximum number of tokens to generate.
             '' @param asciiOnly When true, non-ASCII characters are filtered from output.
-            '' @param onToken Callback invoked for each generated text piece, or 0 for none.
+            '' @param onToken Callback invoked for each generated text piece, or 0 for none. Return true to continue, false to stop.
             '' @param userData Caller pointer forwarded to onToken.
-            '' @param outText Receives the assistant reply text (partial on failure).
+            '' @param outText Receives the assistant reply text (partial on failure or stop).
             '' @return A ChatStatus value describing the turn outcome.
             declare function sayStream(byref userText as const string, byref settings as const SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0, byref outText as string) as ChatStatus
 
@@ -534,11 +542,14 @@ namespace llama_fb
             ''
             '' Used by tool runners after appending a tool response message. On success
             '' appends the assistant reply to the transcript, writes it to outText, and
-            '' returns CHAT_OK. If the context budget is exhausted, rolls back undecoded
-            '' transcript messages so the transcript contains only turns the context has
-            '' seen, sets outText to an empty string, and returns CHAT_FULL. On error
-            '' writes any partial text to outText, sets lastError(), and returns
-            '' CHAT_FAILED.
+            '' returns CHAT_OK. The callback returns true to continue or false to stop
+            '' generation; stopping is not an error. On a callback stop the partial reply
+            '' is finalized like a completed reply (transcript and KV state stay consistent)
+            '' and the call returns CHAT_OK with the partial text in outText. If the context
+            '' budget is exhausted, rolls back undecoded transcript messages so the
+            '' transcript contains only turns the context has seen, sets outText to an empty
+            '' string, and returns CHAT_FULL. On error writes any partial text to outText,
+            '' sets lastError(), and returns CHAT_FAILED.
             ''
             '' CHAT_FAILED is terminal: after a mid-generation or mid-decode failure the
             '' KV cache, token history, and transcript may no longer agree, so further
@@ -547,9 +558,9 @@ namespace llama_fb
             '' @param settings Sampling and grammar settings for generation.
             '' @param maxTokens Maximum number of tokens to generate.
             '' @param asciiOnly When true, non-ASCII characters are filtered from output.
-            '' @param onToken Callback invoked for each generated text piece, or 0 for none.
+            '' @param onToken Callback invoked for each generated text piece, or 0 for none. Return true to continue, false to stop.
             '' @param userData Caller pointer forwarded to onToken.
-            '' @param outText Receives the assistant reply text (partial on failure).
+            '' @param outText Receives the assistant reply text (partial on failure or stop).
             '' @return A ChatStatus value describing the turn outcome.
             declare function generateAssistantReply(byref settings as const SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0, byref outText as string) as ChatStatus
 
@@ -645,10 +656,10 @@ namespace llama_fb
             '' @param settings Sampling and grammar settings for generation.
             '' @param maxTokens Maximum number of tokens to generate.
             '' @param asciiOnly When true, non-ASCII characters are filtered from output.
-            '' @param onToken Callback invoked for each generated text piece, or 0 for none.
+            '' @param onToken Callback invoked for each generated text piece, or 0 for none. Return true to continue, false to stop.
             '' @param userData Caller pointer forwarded to onToken.
             '' @param outText Receives the generated reply text.
-            '' @return True on success, false on decode/generation failure.
+            '' @return True on success (including a callback stop), false on decode/generation failure.
             declare function generate(byref settings as const SamplerSettings, byval maxTokens as long, byval asciiOnly as boolean, byval onToken as TokenCallback, byval userData as any ptr, byref outText as string) as boolean
 
             '' Non-copyable: owns a llama_context and heap storage.
