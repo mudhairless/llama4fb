@@ -15,7 +15,7 @@ The examples (all eight are built and in the repo):
 - animal_tank.md — autonomous agents: a continuous multi-agent decision loop (llama_fb wrapper version; animal_tank_raw.bas is the low-level variant).
 - rpg_village.md — NPC dialogue with structured output the game can parse.
 - grammar_forge.md — grammar-constrained generation: guaranteed-parseable JSON.
-- ask_the_codex.md — embeddings: semantic search over game lore.
+- ask_the_codex.md — embeddings: semantic search over game lore (llama_fb wrapper version; ask_the_codex_raw.bas is the low-level variant).
 - text_adventure_parser.md — intent classification: freeform text to game commands.
 - persistent_companion.md — context lifecycle: a real multi-turn conversation.
 - procedural_describer.md — state-grounded generation: descriptions from world state.

@@ -1,7 +1,8 @@
 # ask_the_codex — semantic search with embeddings
 
 Status: built Nov 24, 2026 (llama4fb e1ef2717, verified against the
-pushed code). File: examples/ask_the_codex.bas. Demo gate passed:
+pushed code). File: `examples/ask_the_codex.bas` (llama_fb wrapper version;
+low-level variant: `examples/ask_the_codex_raw.bas`). Demo gate passed:
 top-1 9/10, top-3 10/10 on the fixed question set; the out-of-scope
 question topped at 0.405, below every in-scope winner (lowest 0.462).
 Index build ~284 ms for 24 entries; queries ~7 ms. The single top-1
@@ -11,10 +12,12 @@ overlap heavily (the armory entry names the sword), which is the
 near-duplicate behavior the limitations below predict.
 
 ## What it showcases
-The embeddings half of the llama.cpp API, which none of the current
-examples touch: running text through the model to get embedding vectors
-(llama_get_embeddings and the embedding-mode context settings), then
-ranking by cosine similarity. The use case is a game codex: a body of lore
+The embeddings half of the llama.cpp API through the `llama_fb` wrapper's
+`LlamaEmbedder`: loading an embedding model, embedding documents and
+queries with the model's profile (pooling, prefixes, EOS/special-token
+handling), then ranking by cosine similarity. The low-level
+`ask_the_codex_raw.bas` shows the same flow with direct `llama.cpp` calls.
+The use case is a game codex: a body of lore
 entries (monsters, places, history, items) that the player queries in
 plain language ("what is weak to fire", "who founded the village") and
 gets the relevant entries back by meaning, including questions whose words
@@ -38,7 +41,8 @@ smaller and faster, but roughly 8 retrieval points weaker and capped at
 paraphrase retrieval, accuracy headroom wins; a reader who needs the tiny
 footprint can swap models without changing the ranking code.
 
-Two model-specific techniques are part of the showcase, not details:
+Two model-specific techniques are part of the showcase, not details (the
+wrapper profiles carry them; the raw variant shows them explicitly):
 - Pooling is LAST-token (this is a decoder model, not a BERT-style
   encoder; mean pooling is the wrong default here). The context is
   created with embeddings enabled and pooling_type LLAMA_POOLING_TYPE_LAST.
