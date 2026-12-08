@@ -410,6 +410,15 @@ sub draw_all()
 end sub
 
 ' ---------- generation ----------
+function desc_stop_cb(byval tokenText as const zstring ptr, byval userData as any ptr) as boolean
+    if g_abort = 1 then return false
+    if demoMode = 1 andalso inkey = chr(27) then
+        g_abort = 1
+        return false
+    end if
+    return true
+end function
+
 function describe_room(byval x as integer, byval y as integer) as string
     g_generating = 1
     draw_all()
@@ -420,10 +429,11 @@ function describe_room(byval x as integer, byval y as integer) as string
     usr = usr & "The Smell, Air and Sound lines are the designer's notes. Rewrite them in your own words; do not repeat their phrasing. Make the smell something the player catches on the air, the air something they feel, and the sound something heard nearby or far off as the note says. Never quote the labels or invent a source behind a sound." & chr(10)
     usr = usr & "This list is exhaustive for anything the player can interact with. Do not add any object, creature, person, or exit."
 
-    ' Fresh context per description: ask() clears KV/memory before each call,
-    ' so each description stands on this room's facts alone.
+    ' Fresh context per description: askStream() clears KV/memory before each call,
+    ' so each description stands on this room's facts alone. The callback polls
+    ' Escape the way the raw version did and stops generation when requested.
     dim outText as string = ""
-    dim ok as boolean = g_ctx->ask(sysPrompt, usr, g_settings, 200, false, outText)
+    dim ok as boolean = g_ctx->askStream(sysPrompt, usr, g_settings, 200, false, @desc_stop_cb, 0, outText)
     g_generating = 0
     if g_abort = 1 then return ""
 
