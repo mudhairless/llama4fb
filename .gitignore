@@ -1,6 +1,7 @@
 # Build artifacts
 lib/
 examples/hello_llama
+examples/animal_tank
 examples/*.mp4
 examples/debug_cmd.txt
 examples/*.log

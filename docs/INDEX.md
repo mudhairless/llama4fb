@@ -12,7 +12,7 @@ API reference:
 
 The examples (all eight are built and in the repo):
 - hello_llama.md — the floor: one prompt, one reply, minimal plumbing.
-- animal_tank.md — autonomous agents: a continuous multi-agent decision loop.
+- animal_tank.md — autonomous agents: a continuous multi-agent decision loop (llama_fb wrapper version; animal_tank_raw.bas is the low-level variant).
 - rpg_village.md — NPC dialogue with structured output the game can parse.
 - grammar_forge.md — grammar-constrained generation: guaranteed-parseable JSON.
 - ask_the_codex.md — embeddings: semantic search over game lore.

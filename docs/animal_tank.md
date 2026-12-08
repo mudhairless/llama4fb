@@ -1,6 +1,6 @@
 # animal_tank — autonomous agents in a living world
 
-Status: exists (examples/animal_tank.bas). The flagship example.
+Status: exists (examples/animal_tank.bas, llama_fb wrapper version). The flagship example. The low-level variant using the raw llama.cpp API directly is examples/animal_tank_raw.bas.
 
 ## What it showcases
 A continuous multi-agent decision loop: many independent agents share one
