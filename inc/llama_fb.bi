@@ -13,6 +13,16 @@
 '' wrapper object that returned them still owns the resource, and the caller must not
 '' free or close them.
 ''
+'' Lifetime: the owning types (LlamaModel, LlamaContext, LlamaChat,
+'' LlamaEmbedder, LlamaTools) release their llama.cpp resources from their
+'' destructors. An owning instance kept in a module-level (shared/global)
+'' variable must not still hold resources at program end, because a global's
+'' destructor runs during runtime shutdown after the backend may already be torn
+'' down; freeing a model then can crash (observed with the CUDA backend in
+'' animal_tank). The recommended pattern for a global is a pointer: new during
+'' initialization, delete during the program's own cleanup, and delete contexts
+'' before the model they were created from.
+''
 '' Build lib/libllama_fb.a with make (or build_lib.bat on Windows) and add -p lib/
 '' and -p vendor/fbejson/lib (or build-windows) on the fbc command line. Do not add
 '' -l llama_fb yourself; this header declares #inclib for llama_fb.
@@ -20,6 +30,16 @@
 #inclib "llama_fb"
 
 '' Public API for the llama_fb wrapper.
+''
+'' Lifetime: the owning types (LlamaModel, LlamaContext, LlamaChat,
+'' LlamaEmbedder, LlamaTools) release their llama.cpp resources from their
+'' destructors. An owning instance kept in a module-level (shared/global)
+'' variable must not still hold resources at program end, because a global's
+'' destructor runs during runtime shutdown after the backend may already be torn
+'' down; freeing a model then can crash (observed with the CUDA backend in
+'' animal_tank). The recommended pattern for a global is a pointer: new during
+'' initialization, delete during the program's own cleanup, and delete contexts
+'' before the model they were created from.
 namespace llama_fb
 
     '' ---- status / policy enums ----
@@ -138,7 +158,8 @@ namespace llama_fb
     ''
     '' A model can be shared by contexts and embedders created from it. Load a model
     '' before creating contexts. On failure, load and loadDefault return false and
-    '' record the reason in lastError().
+    '' record the reason in lastError(). For module-level (shared/global) lifetime,
+    '' see the Lifetime note in the header overview.
     type LlamaModel
         public:
             '' Constructs an empty model wrapper with no loaded model.
