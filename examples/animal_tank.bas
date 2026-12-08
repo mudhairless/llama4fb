@@ -81,21 +81,22 @@ dim shared corpses(0 to MAX_CORPSES-1) as Corpse
 dim shared nCorpses as integer = 0
 
 ' ---------- LLM globals (llama_fb wrapper) ----------
-dim shared g_model as llama_fb.LlamaModel
+dim shared g_model as llama_fb.LlamaModel ptr
 dim shared g_ctx as llama_fb.LlamaContext ptr
 dim shared g_temp as single = 0.12
 
 declare sub log_msg(msg as string)
 
 sub llm_init()
-    if g_model.loadDefault() = false then
-        print "Error: " & g_model.lastError()
+    g_model = new llama_fb.LlamaModel()
+    if g_model->loadDefault() = false then
+        print "Error: " & g_model->lastError()
         sleep
         end
     end if
-    g_ctx = g_model.createContext(2048, 512)
+    g_ctx = g_model->createContext(2048, 512)
     if g_ctx = 0 then
-        print "Error: " & g_model.lastError()
+        print "Error: " & g_model->lastError()
         sleep
         end
     end if
@@ -2127,3 +2128,4 @@ do
 loop until multikey(FB.SC_Q)
 
 if g_ctx <> 0 then delete g_ctx
+if g_model <> 0 then delete g_model
