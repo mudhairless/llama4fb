@@ -1,17 +1,23 @@
 # persistent_companion — a conversation that actually continues
 
+Wrapper example: `examples/persistent_companion.bas` (llama_fb version).
+Low-level (raw llama.cpp) variant: `examples/persistent_companion_raw.bas`.
+
 Status: LANDED Nov 25, 2026 (llama4fb acd378c; built by the hy4 flash
 free-pool model, verified against the pushed code,
-penalties line included). examples/persistent_companion.bas. The demo
-gate passed in full: run 1 planted both facts, exercised all four
-tools, and saved at 1371 tokens; run 2 loaded at exactly 1371 and
-recalled all three facts (captain, mission, sensor note); the
---ctx 1024 run hit the graceful stop and exited cleanly. Two recall
-misses were fixed in the system prompt only, as designed (an explicit
-write_note trigger rule; "what's my name" means the captain). One
-subtlety the run surfaced, worth knowing: a loaded session carries
-its ORIGINAL system prompt in KV, so prompt changes only take effect
-from a fresh save. Interactive play remains the owner's acceptance.
+penalties line included). The original landing was the raw llama.cpp
+version; the wrapper port keeps the same behavior and demo gates while
+moving model/context/sampler, prompt construction, tool dispatch, and
+session save/load to the llama_fb wrapper API. The demo gate passed in
+full: run 1 planted both facts, exercised all four tools, and saved at
+1371 tokens; run 2 loaded at exactly 1371 and recalled all three facts
+(captain, mission, sensor note); the --ctx 1024 run hit the graceful
+stop and exited cleanly. Two recall misses were fixed in the system
+prompt only, as designed (an explicit write_note trigger rule; "what's
+my name" means the captain). One subtlety the run surfaced, worth
+knowing: a loaded session carries its ORIGINAL system prompt in KV, so
+prompt changes only take effect from a fresh save. Interactive play
+remains the owner's acceptance.
 
 The console UI was then converted to a graphics window the same day
 (llama4fb 293f07f..9751c08, owner-steered follow-ups included,
