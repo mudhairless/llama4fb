@@ -201,7 +201,6 @@ public constructor LlamaModel()
     _model = 0
     _vocab = 0
     _err = ""
-    _owns = false
 end constructor
 
 public destructor LlamaModel()
@@ -210,7 +209,6 @@ public destructor LlamaModel()
         _model = 0
     end if
     _vocab = 0
-    _owns = false
 end destructor
 
 public function LlamaModel.load(byref path as const string, byval nGpuLayers as long = -1) as boolean
@@ -227,7 +225,6 @@ public function LlamaModel.load(byref path as const string, byval nGpuLayers as 
         return false
     end if
     _vocab = llama_model_get_vocab(_model)
-    _owns = true
     _err = ""
     return true
 end function
@@ -1472,8 +1469,14 @@ end function
 
 public function LlamaTools.definitionsJson() as string
     if _count <= 0 then return "[]"
-    dim items as json.JSONvalue ptr ptr = callocate(_count * sizeof(json.JSONvalue ptr))
-    if items = 0 then return "[]"
+    '' Ownership (fbejson): addChild() stores the JSONvalue pointer in a JSONpair
+    '' owned by the JSONobject; JSONpair destructor deletes that value. A JSONvalue
+    '' constructed from a JSONobject/JSONarray takes ownership and its destructor
+    '' deletes the child. JSONarray(items, count) takes ownership of the items
+    '' buffer and of each element; its destructor deletes every element then
+    '' delete[]s the buffer. So items must be allocated with new[] (not callocate),
+    '' and the array must own it (no manual deallocate).
+    dim items as json.JSONvalue ptr ptr = new json.JSONvalue ptr[_count]
     for i as long = 0 to _count - 1
         dim obj as json.JSONobject ptr = new json.JSONobject
         obj->addChild("name", new json.JSONvalue(_defs[i].name))
@@ -1485,9 +1488,9 @@ public function LlamaTools.definitionsJson() as string
         obj->addChild("parameters", new json.JSONvalue(pobj))
         items[i] = new json.JSONvalue(obj)
     next
-    dim arr as json.JSONarray = json.JSONarray(items, culng(_count))
-    dim out as string = cast(string, arr)
-    deallocate(items)
+    dim arr as json.JSONarray ptr = new json.JSONarray(items, culng(_count))
+    dim out as string = cast(string, *arr)
+    delete arr
     return out
 end function
 

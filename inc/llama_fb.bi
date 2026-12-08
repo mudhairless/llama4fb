@@ -9,7 +9,9 @@
 '' is uniform: fallible calls return false or a failure status and record a message
 '' that can be read with lastError() on the object. The wrapper never prints and
 '' never ends the program. Raw C handles are exposed as read-only properties for
-'' advanced use.
+'' advanced use. Handles are borrowed, non-owning views: they are valid only while the
+'' wrapper object that returned them still owns the resource, and the caller must not
+'' free or close them.
 ''
 '' Build lib/libllama_fb.a with make (or build_lib.bat on Windows) and add -p lib/
 '' and -p vendor/fbejson/lib (or build-windows) on the fbc command line. Do not add
@@ -181,10 +183,16 @@ namespace llama_fb
             '' Read-only properties.
 
             '' Returns the underlying llama_model handle.
+            ''
+            '' The handle is borrowed and non-owning. It remains valid only while this
+            '' LlamaModel owns the loaded model, and the caller must not free it.
             '' @return The raw model pointer, or null if no model is loaded.
             declare property handle() as llama_model ptr
 
             '' Returns the vocabulary associated with the loaded model.
+            ''
+            '' The handle is borrowed and non-owning. It remains valid only while this
+            '' LlamaModel owns the loaded model, and the caller must not free it.
             '' @return The raw vocabulary pointer, or null if no model is loaded.
             declare property vocab() as const llama_vocab ptr
 
@@ -199,8 +207,11 @@ namespace llama_fb
             _vocab as const llama_vocab ptr
             '' Last error message.
             _err as string
-            '' True when this wrapper owns the model handle.
-            _owns as boolean
+
+            '' Non-copyable: owns a llama_model handle.
+            declare constructor(byref as const LlamaModel)
+            '' Non-copyable assignment operator.
+            declare operator let(byref as const LlamaModel)
     end type
 
     '' ---- token streaming callback ----
@@ -278,14 +289,23 @@ namespace llama_fb
             declare function tokensUsed() as long
 
             '' Returns the underlying llama_context handle.
+            ''
+            '' The handle is borrowed and non-owning. It remains valid only while this
+            '' context owns it, and the caller must not free it.
             '' @return The raw context pointer, or null if not initialized.
             declare property handle() as llama_context ptr
 
             '' Returns the model handle used by this context.
+            ''
+            '' The handle is borrowed and non-owning. It remains valid only while the
+            '' owning LlamaModel is alive, and the caller must not free it.
             '' @return The raw model pointer, or null if not initialized.
             declare property model() as llama_model ptr
 
             '' Returns the vocabulary used by this context.
+            ''
+            '' The handle is borrowed and non-owning. It remains valid only while the
+            '' owning LlamaModel is alive, and the caller must not free it.
             '' @return The raw vocabulary pointer, or null if not initialized.
             declare property vocab() as const llama_vocab ptr
 
@@ -310,6 +330,11 @@ namespace llama_fb
             '' @param nTok Number of tokens in the array.
             '' @return True on success, false on decode failure.
             declare function decodePrompt(byval toks as llama_token ptr, byval nTok as long) as boolean
+
+            '' Non-copyable: owns a llama_context handle.
+            declare constructor(byref as const LlamaContextObj)
+            '' Non-copyable assignment operator.
+            declare operator let(byref as const LlamaContextObj)
     end type
 
     '' Allocates and initializes a heap-owned one-shot context for a model.
@@ -508,14 +533,23 @@ namespace llama_fb
             declare function generateAssistantReply(byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0, byref outText as string) as ChatStatus
 
             '' Returns the underlying llama_context handle.
+            ''
+            '' The handle is borrowed and non-owning. It remains valid only while this
+            '' chat owns it, and the caller must not free it.
             '' @return The raw context pointer, or null if not initialized.
             declare property handle() as llama_context ptr
 
             '' Returns the model handle used by this chat.
+            ''
+            '' The handle is borrowed and non-owning. It remains valid only while the
+            '' owning LlamaModel is alive, and the caller must not free it.
             '' @return The raw model pointer, or null if not initialized.
             declare property model() as llama_model ptr
 
             '' Returns the vocabulary used by this chat.
+            ''
+            '' The handle is borrowed and non-owning. It remains valid only while the
+            '' owning LlamaModel is alive, and the caller must not free it.
             '' @return The raw vocabulary pointer, or null if not initialized.
             declare property vocab() as const llama_vocab ptr
 
@@ -598,6 +632,11 @@ namespace llama_fb
             '' @param outText Receives the generated reply text.
             '' @return True on success, false on decode/generation failure.
             declare function generate(byref settings as SamplerSettings, byval maxTokens as long, byval asciiOnly as boolean, byval onToken as TokenCallback, byval userData as any ptr, byref outText as string) as boolean
+
+            '' Non-copyable: owns a llama_context and heap storage.
+            declare constructor(byref as const LlamaChat)
+            '' Non-copyable assignment operator.
+            declare operator let(byref as const LlamaChat)
     end type
 
     '' ---- embedder ----
@@ -720,14 +759,23 @@ namespace llama_fb
             declare function embeddingSize() as long
 
             '' Returns the underlying llama_context handle.
+            ''
+            '' The handle is borrowed and non-owning. It remains valid only while this
+            '' embedder owns it, and the caller must not free it.
             '' @return The raw context pointer, or null if not initialized.
             declare property handle() as llama_context ptr
 
             '' Returns the underlying llama_model handle.
+            ''
+            '' The handle is borrowed and non-owning. It remains valid only while this
+            '' embedder owns the loaded model, and the caller must not free it.
             '' @return The raw model pointer, or null if not loaded.
             declare property model() as llama_model ptr
 
             '' Returns the vocabulary associated with the embedding model.
+            ''
+            '' The handle is borrowed and non-owning. It remains valid only while this
+            '' embedder owns the loaded model, and the caller must not free it.
             '' @return The raw vocabulary pointer, or null if not loaded.
             declare property vocab() as const llama_vocab ptr
 
@@ -766,6 +814,11 @@ namespace llama_fb
             '' @param outVec Caller-allocated buffer that holds at least embeddingSize() singles.
             '' @return True on success, false on failure.
             declare function embedOne(byref text as const string, byval outVec as single ptr) as boolean
+
+            '' Non-copyable: owns llama_model and llama_context handles.
+            declare constructor(byref as const LlamaEmbedder)
+            '' Non-copyable assignment operator.
+            declare operator let(byref as const LlamaEmbedder)
     end type
 
     '' Computes the cosine similarity of two L2-normalized vectors.
@@ -924,6 +977,11 @@ namespace llama_fb
             '' Ensures the tool definition array can hold the requested number of tools.
             '' @param need Required tool capacity.
             declare sub ensureCap(byval need as long)
+
+            '' Non-copyable: owns the tool definitions array.
+            declare constructor(byref as const LlamaTools)
+            '' Non-copyable assignment operator.
+            declare operator let(byref as const LlamaTools)
     end type
 
 end namespace
