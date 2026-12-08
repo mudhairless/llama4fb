@@ -1,6 +1,6 @@
 # examples/run_rpg.ps1
 #
-# Windows PowerShell 5.1 compatible. Launches rpg_village.exe with the
+# Windows PowerShell 5.1 compatible. Launches rpg_village_raw.exe with the
 # llama.cpp DLL folder on PATH for this process. Safe to re-run.
 #
 # Usage:
@@ -79,7 +79,7 @@ if ($missing.Count -gt 0) {
     Fail "Build llama.cpp first. From the repo root: tools\build-windows.ps1"
 }
 
-$Exe = Join-Path $PSScriptRoot 'rpg_village.exe'
+$Exe = Join-Path $PSScriptRoot 'rpg_village_raw.exe'
 if (-not (Test-Path $Exe)) {
     Write-Host "Binary missing, building..."
     if ($BuildDir) {

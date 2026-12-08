@@ -1,13 +1,6 @@
 # Build artifacts
 lib/
-examples/rpg_village
-examples/animal_tank
 examples/hello_llama
-examples/grammar_forge
-examples/ask_the_codex
-examples/text_adventure
-examples/persistent_companion
-examples/procedural_describer
 examples/*.mp4
 examples/debug_cmd.txt
 examples/*.log
@@ -27,3 +20,10 @@ demo-videos/
 
 # Editor / OS
 .DS_Store
+examples/animal_tank_raw
+examples/rpg_village_raw
+examples/grammar_forge_raw
+examples/ask_the_codex_raw
+examples/text_adventure_raw
+examples/persistent_companion_raw
+examples/procedural_describer_raw

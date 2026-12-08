@@ -1,17 +1,13 @@
 #!/bin/sh
-# Build rpg_village.bas against a forked llama.cpp tree.
+# Launcher for rpg_village_raw. Ensures the forked llama.cpp shared libs are found.
 #
 # Usage:
-#   ./build_rpg.sh /path/to/llama.cpp
-#   LLAMA_CPP_DIR=/path/to/llama.cpp ./build_rpg.sh
-#
-# Prefers a CUDA build (build-cuda/bin) if present, otherwise build/bin.
-
+#   ./run_rpg.sh /path/to/llama.cpp
+#   LLAMA_CPP_DIR=/path/to/llama.cpp ./run_rpg.sh
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-INC_DIR="$PROJECT_DIR/inc"
 
 LLAMA_CPP="${1:-${LLAMA_CPP_DIR:-}}"
 if [ -z "$LLAMA_CPP" ]; then
@@ -26,33 +22,43 @@ fi
 LLAMA_CPP="$(cd "$LLAMA_CPP" && pwd)"
 
 if [ -n "${2:-}" ]; then
-    BUILD="$2"
+    LLAMA_BUILD="$2"
 elif [ -n "${LLAMA_BUILD_DIR:-}" ]; then
-    BUILD="$LLAMA_BUILD_DIR"
+    LLAMA_BUILD="$LLAMA_BUILD_DIR"
 elif [ -f "$LLAMA_CPP/build-cuda/bin/libggml-cuda.so" ]; then
-    BUILD="$LLAMA_CPP/build-cuda/bin"
+    LLAMA_BUILD="$LLAMA_CPP/build-cuda/bin"
 elif [ -f "$LLAMA_CPP/build-vulkan/bin/libggml-vulkan.so" ]; then
-    BUILD="$LLAMA_CPP/build-vulkan/bin"
+    LLAMA_BUILD="$LLAMA_CPP/build-vulkan/bin"
 elif [ -n "${USING_SUBMODULE:-}" ] && [ ! -d "$LLAMA_CPP/build-cuda/bin" ] && [ ! -d "$LLAMA_CPP/build-vulkan/bin" ] && [ ! -d "$LLAMA_CPP/build/bin" ]; then
     echo "Vendored llama.cpp has no build tree. From vendor/llama.cpp, run:" >&2
     echo "  cmake -B build-cuda -DGGML_CUDA=ON" >&2
     echo "  cmake --build build-cuda --config Release -j" >&2
     exit 1
 else
-    BUILD="$LLAMA_CPP/build/bin"
+    LLAMA_BUILD="$LLAMA_CPP/build/bin"
 fi
 
-EXTRALIBS=""
-if [ -f "$BUILD/libggml-cuda.so" ]; then
-    EXTRALIBS="$EXTRALIBS -l ggml-cuda"
-fi
-if [ -f "$BUILD/libggml-vulkan.so" ]; then
-    EXTRALIBS="$EXTRALIBS -l ggml-vulkan"
+EXE="$SCRIPT_DIR/rpg_village_raw"
+
+REQUIRED="libllama.so libggml.so libggml-base.so libggml-cpu.so"
+MISSING=0
+for lib in $REQUIRED; do
+    if [ ! -f "$LLAMA_BUILD/$lib" ] && [ ! -f "$LLAMA_BUILD/${lib}.0" ]; then
+        echo "MISSING: $lib (looked in $LLAMA_BUILD)" >&2
+        MISSING=1
+    fi
+done
+if [ "$MISSING" -ne 0 ]; then
+    echo "Build llama.cpp first." >&2
+    exit 1
 fi
 
-fbc -i "$INC_DIR" \
-    "$SCRIPT_DIR/rpg_village.bas" \
-    -p "$BUILD" \
-    -l llama -l ggml -l ggml-base -l ggml-cpu $EXTRALIBS \
-    -x "$SCRIPT_DIR/rpg_village"
-echo "Build exit: $?"
+export LD_LIBRARY_PATH="$LLAMA_BUILD${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+
+if [ ! -x "$EXE" ]; then
+    echo "Binary missing, building..."
+    sh "$SCRIPT_DIR/build_rpg.sh" "$LLAMA_CPP"
+fi
+
+cd "$SCRIPT_DIR"
+exec "$EXE" "$@"
