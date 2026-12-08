@@ -16,7 +16,7 @@ The examples (all eight are built and in the repo):
 - rpg_village.md — NPC dialogue with structured output the game can parse (wrapper example; rpg_village_raw.bas is the low-level variant).
 - grammar_forge.md — grammar-constrained generation: guaranteed-parseable JSON (wrapper example; grammar_forge_raw.bas is the low-level variant).
 - ask_the_codex.md — embeddings: semantic search over game lore (llama_fb wrapper version; ask_the_codex_raw.bas is the low-level variant).
-- text_adventure_parser.md — intent classification: freeform text to game commands.
+- text_adventure_parser.md — intent classification: freeform text to game commands (wrapper; raw variant: `text_adventure_raw.bas`).
 - persistent_companion.md — context lifecycle: a real multi-turn conversation (llama_fb wrapper version; persistent_companion_raw.bas is the low-level variant).
 - procedural_describer.md — state-grounded generation: descriptions from world state (llama_fb wrapper version; procedural_describer_raw.bas is the low-level variant).
 

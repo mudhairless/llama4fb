@@ -2,12 +2,13 @@
 
 Status: built Nov 24, 2026 (llama4fb, initial build plus the owner's
 art-polish rounds; HEAD 6deeec00 at verification). File:
-examples/text_adventure.bas. Demo gate passed with room to spare:
-20/20 intents matched (both misspellings included), the nonsense line
-took the clarification path, the game was won through the parser, and
-the paced demo ran about 81 seconds. The owner play-tested interactively
-and directed several drawing upgrades (3D furniture, checkerboard
-floor, sprites, clamped portrait pupils).
+`examples/text_adventure.bas` (llama_fb wrapper version). Low-level
+(raw llama.cpp) variant: `examples/text_adventure_raw.bas`. Demo gate
+passed with room to spare: 20/20 intents matched (both misspellings
+included), the nonsense line took the clarification path, the game was
+won through the parser, and the paced demo ran about 81 seconds. The
+owner play-tested interactively and directed several drawing upgrades
+(3D furniture, checkerboard floor, sprites, clamped portrait pupils).
 
 Two findings from the build that override this brief's assumptions:
 - Raon's tool calls are NOT JSON. The GGUF template declares tools as

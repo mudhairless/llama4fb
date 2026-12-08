@@ -30,6 +30,7 @@ examples/rpg_village_raw
 examples/rpg_village
 examples/grammar_forge_raw
 examples/ask_the_codex_raw
+examples/text_adventure
 examples/text_adventure_raw
 examples/persistent_companion_raw
 examples/procedural_describer_raw
