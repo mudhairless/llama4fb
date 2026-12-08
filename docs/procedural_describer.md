@@ -1,9 +1,9 @@
 # procedural_describer — descriptions generated from world state
 
 Status: LANDED Nov 25, 2026 (llama4fb 15b5ccd; verified against
-the pushed code, penalties line and contamination check included). examples/procedural_describer.bas (the shipped name
+the pushed code, penalties line and contamination check included). examples/procedural_describer.bas is the llama_fb wrapper version; the low-level (raw llama.cpp) variant is examples/procedural_describer_raw.bas. (The shipped name
 follows the example name, not this doc's original room_describer
-proposal). The demo gate passed in full: 7 fact-list entries matching
+proposal.) The demo gate passed in full: 7 fact-list entries matching
 the specified floor (walls respected), CHEST-LOOTED-OK,
 TRAP-SPRUNG-OK, REDESCRIBE-DIFFERS-OK, DOOR-OPEN-OK, and
 NO-CROSS-CONTAMINATION (the obelisk stayed in the Shrine). The run
