@@ -1631,42 +1631,31 @@ private function trim_ws(byref s as const string) as string
     return t
 end function
 
-private function json_escape_str(byref s as const string) as string
-    dim out as string = ""
-    for i as integer = 1 to len(s)
-        dim c as integer = asc(mid(s, i, 1))
-        select case c
-            case 34: out += "\" + chr(34)
-            case 92: out += "\\"
-            case 10: out += "\n"
-            case 13: out += "\r"
-            case 9:  out += "\t"
-            case else
-                if c >= 32 and c <= 126 then
-                    out += chr(c)
-                end if
-        end select
-    next
-    return out
-end function
-
 public function LlamaTools.definitionsJson() as string
     if _count <= 0 then return "[]"
-    '' Build JSON manually. This avoids fbejson loadString(), whose parser
-    '' duplicates the first key and drops the last key when parsing an object
-    '' with multiple keys (see Round 4 investigation). The parameters value is
-    '' embedded as caller-supplied JSON text; an empty value becomes {}.
-    dim result as string = "["
+    '' Ownership (fbejson): addChild() stores the JSONvalue pointer in a JSONpair
+    '' owned by the JSONobject; JSONpair destructor deletes that value. A JSONvalue
+    '' constructed from a JSONobject/JSONarray takes ownership and its destructor
+    '' deletes the child. JSONarray(items, count) takes ownership of the items
+    '' buffer and of each element; its destructor deletes every element then
+    '' delete[]s the buffer. So items must be allocated with new[] (not callocate),
+    '' and the array must own it (no manual deallocate).
+    dim items as json.JSONvalue ptr ptr = new json.JSONvalue ptr[_count]
     for i as long = 0 to _count - 1
-        if i > 0 then result += ","
-        dim pjson as string = _defs[i].paramsJson
-        if len(pjson) = 0 then pjson = "{}"
-        result += "{""name"":""" + json_escape_str(_defs[i].name) + """"
-        result += ",""description"":""" + json_escape_str(_defs[i].description) + """"
-        result += ",""parameters"":" + pjson + "}"
+        dim obj as json.JSONobject ptr = new json.JSONobject
+        obj->addChild("name", new json.JSONvalue(_defs[i].name))
+        obj->addChild("description", new json.JSONvalue(_defs[i].description))
+        dim pobj as json.JSONobject ptr = new json.JSONobject
+        if len(_defs[i].paramsJson) > 0 then
+            pobj->loadString(_defs[i].paramsJson)
+        end if
+        obj->addChild("parameters", new json.JSONvalue(pobj))
+        items[i] = new json.JSONvalue(obj)
     next
-    result += "]"
-    return result
+    dim arr as json.JSONarray ptr = new json.JSONarray(items, culng(_count))
+    dim out as string = cast(string, *arr)
+    delete arr
+    return out
 end function
 
 public function LlamaTools.parseToolCall(byref modelOutput as const string) as LlamaToolCall
