@@ -155,14 +155,14 @@ namespace llama_fb
             '' @return True on success, false on failure.
             declare function load(byref path as const string, byval nGpuLayers as long = -1) as boolean
 
-            '' Loads the default Raon model, downloading it first if it is missing.
+            '' Loads the default Raon model. The model will be downloaded if not present at the specified path.
             ''
-            '' The model is stored at models/raon-1-nano-Q4_K_M.gguf. The download uses
-            '' curl and requires network access. On failure returns false and sets
+            '' The download uses curl and requires network access. On failure returns false and sets
             '' lastError().
+            '' @param modelPath Path to the GGUF model file.
             '' @param nGpuLayers Number of layers to offload to the GPU, or -1 to offload all layers.
             '' @return True on success, false on failure.
-            declare function loadDefault(byval nGpuLayers as long = -1) as boolean
+            declare function loadDefault(byref modelPath as const string = "models/raon-1-nano-Q4_K_M.gguf", byval nGpuLayers as long = -1) as boolean
 
             '' Creates a new one-shot context backed by this model.
             ''
@@ -610,23 +610,23 @@ namespace llama_fb
             '' @return True on success, false on failure.
             declare function load(byref path as const string, byval profileKind as EmbedProfileKind, byval nGpuLayers as long = -1) as boolean
 
-            '' Loads the default Qwen3 embedding model, downloading it if missing.
+            '' Loads the default Qwen3 embedding model. The model will be downloaded if not present at the specified path.
             ''
-            '' Uses the qwen3 profile (EMBED_QWEN3). The model is stored under models/
-            '' and downloaded with curl when absent. On failure returns false and sets
-            '' lastError().
+            '' Uses the qwen3 profile (EMBED_QWEN3). The download uses curl and requires network access.
+            '' On failure returns false and sets lastError().
+            '' @param modelPath Path to the GGUF model file.
             '' @param nGpuLayers Number of layers to offload to the GPU, or -1 to offload all layers.
             '' @return True on success, false on failure.
-            declare function loadQwen3Default(byval nGpuLayers as long = -1) as boolean
+            declare function loadQwen3Default(byref modelPath as const string = "models/Qwen3-Embedding-0.6B-Q8_0.gguf", byval nGpuLayers as long = -1) as boolean
 
-            '' Loads the default Nomic embedding model, downloading it if missing.
+            '' Loads the default Nomic embedding model. The model will be downloaded if not present at the specified path.
             ''
-            '' Uses the nomic profile (EMBED_NOMIC). The model is stored under models/
-            '' and downloaded with curl when absent. On failure returns false and sets
-            '' lastError().
+            '' Uses the nomic profile (EMBED_NOMIC). The download uses curl and requires network access.
+            '' On failure returns false and sets lastError().
+            '' @param modelPath Path to the GGUF model file.
             '' @param nGpuLayers Number of layers to offload to the GPU, or -1 to offload all layers.
             '' @return True on success, false on failure.
-            declare function loadNomicDefault(byval nGpuLayers as long = -1) as boolean
+            declare function loadNomicDefault(byref modelPath as const string = "models/nomic-embed-text-v1.5.Q8_0.gguf", byval nGpuLayers as long = -1) as boolean
 
             '' Embeds a document text and returns an owning embedding.
             ''

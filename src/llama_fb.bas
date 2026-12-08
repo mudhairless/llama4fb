@@ -84,19 +84,24 @@ private function filter_ascii(byref src as const string) as string
     return out
 end function
 
-'' ensure default raon model exists (download if missing)
-private function ensure_raon_model(byref outPath as string, byref errMsg as string) as boolean
-    dim modelPath as string = "models/raon-1-nano-Q4_K_M.gguf"
-    if dir("models") = "" then mkdir "models"
+'' ensure a model file exists at modelPath (download if missing)
+private function ensure_model_file(byref modelPath as const string, byref url as const string, byref errMsg as string) as boolean
+    dim slashPos as integer = instrrev(modelPath, "/")
+    if slashPos <= 0 then slashPos = instrrev(modelPath, chr(92))
+    if slashPos > 0 then
+        dim parentDir as string = left(modelPath, slashPos - 1)
+        if len(parentDir) > 0 then
+            if dir(parentDir) = "" then mkdir parentDir
+        end if
+    end if
     if dir(modelPath) = "" then
-        dim cmd as string = "curl -L -o " + modelPath + " https://huggingface.co/KRAFTON/Raon-1-nano-gguf/resolve/main/raon-1-nano-Q4_K_M.gguf"
+        dim cmd as string = "curl -L -o " + modelPath + " " + url
         shell cmd
         if dir(modelPath) = "" then
-            errMsg = "Default model download failed: " + modelPath
+            errMsg = "Model download failed: " + modelPath
             return false
         end if
     end if
-    outPath = modelPath
     return true
 end function
 
@@ -227,10 +232,10 @@ public function LlamaModel.load(byref path as const string, byval nGpuLayers as 
     return true
 end function
 
-public function LlamaModel.loadDefault(byval nGpuLayers as long = -1) as boolean
-    dim modelPath as string = ""
+public function LlamaModel.loadDefault(byref modelPath as const string, byval nGpuLayers as long) as boolean
     dim errMsg as string = ""
-    if ensure_raon_model(modelPath, errMsg) = false then
+    dim url as string = "https://huggingface.co/KRAFTON/Raon-1-nano-gguf/resolve/main/raon-1-nano-Q4_K_M.gguf"
+    if ensure_model_file(modelPath, url, errMsg) = false then
         _err = errMsg
         return false
     end if
@@ -1088,35 +1093,20 @@ public function LlamaEmbedder.load(byref path as const string, byval profileKind
     return true
 end function
 
-private function ensure_embed_model(byref modelPath as const string, byref url as const string, byref errMsg as string) as boolean
-    if dir("models") = "" then mkdir "models"
-    if dir(modelPath) = "" then
-        dim cmd as string = "curl -L -o " + modelPath + " " + url
-        shell cmd
-        if dir(modelPath) = "" then
-            errMsg = "Failed to download embedding model: " + modelPath
-            return false
-        end if
-    end if
-    return true
-end function
-
-public function LlamaEmbedder.loadQwen3Default(byval nGpuLayers as long = -1) as boolean
-    dim modelPath as string = "models/Qwen3-Embedding-0.6B-Q8_0.gguf"
+public function LlamaEmbedder.loadQwen3Default(byref modelPath as const string, byval nGpuLayers as long) as boolean
     dim url as string = "https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF/resolve/main/Qwen3-Embedding-0.6B-Q8_0.gguf"
     dim errMsg as string = ""
-    if ensure_embed_model(modelPath, url, errMsg) = false then
+    if ensure_model_file(modelPath, url, errMsg) = false then
         _err = errMsg
         return false
     end if
     return this.load(modelPath, EMBED_QWEN3, nGpuLayers)
 end function
 
-public function LlamaEmbedder.loadNomicDefault(byval nGpuLayers as long = -1) as boolean
-    dim modelPath as string = "models/nomic-embed-text-v1.5.Q8_0.gguf"
+public function LlamaEmbedder.loadNomicDefault(byref modelPath as const string, byval nGpuLayers as long) as boolean
     dim url as string = "https://huggingface.co/nomic-ai/nomic-embed-text-v1.5-GGUF/resolve/main/nomic-embed-text-v1.5.Q8_0.gguf"
     dim errMsg as string = ""
-    if ensure_embed_model(modelPath, url, errMsg) = false then
+    if ensure_model_file(modelPath, url, errMsg) = false then
         _err = errMsg
         return false
     end if
