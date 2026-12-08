@@ -371,14 +371,15 @@ private function LlamaContext.decodePrompt(byval toks as llama_token ptr, byval 
     return true
 end function
 
-public function LlamaContext.ask(byref systemPrompt as const string, byref userPrompt as const string, byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false) as string
-    return this.askStream(systemPrompt, userPrompt, settings, maxTokens, asciiOnly, 0, 0)
+public function LlamaContext.ask(byref systemPrompt as const string, byref userPrompt as const string, byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byref outText as string) as boolean
+    return this.askStream(systemPrompt, userPrompt, settings, maxTokens, asciiOnly, 0, 0, outText)
 end function
 
-public function LlamaContext.askStream(byref systemPrompt as const string, byref userPrompt as const string, byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0) as string
+public function LlamaContext.askStream(byref systemPrompt as const string, byref userPrompt as const string, byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0, byref outText as string) as boolean
+    outText = ""
     if _ctx = 0 orelse _model = 0 orelse _vocab = 0 then
         _err = "Context is not initialized"
-        return ""
+        return false
     end if
 
     llama_memory_clear(llama_get_memory(_ctx), true)
@@ -393,7 +394,7 @@ public function LlamaContext.askStream(byref systemPrompt as const string, byref
     dim toks as llama_token ptr = callocate(maxT * sizeof(llama_token))
     if toks = 0 then
         _err = "Out of memory allocating tokens"
-        return ""
+        return false
     end if
     dim nTok as long = llama_tokenize(_vocab, strptr(prompt), len(prompt), toks, maxT, true, true)
     if nTok < 0 then
@@ -402,26 +403,26 @@ public function LlamaContext.askStream(byref systemPrompt as const string, byref
         toks = callocate(need * sizeof(llama_token))
         if toks = 0 then
             _err = "Out of memory allocating tokens"
-            return ""
+            return false
         end if
         nTok = llama_tokenize(_vocab, strptr(prompt), len(prompt), toks, need, true, true)
         if nTok < 0 then
             deallocate(toks)
             _err = "Tokenization failed"
-            return ""
+            return false
         end if
     end if
 
     if this.decodePrompt(toks, nTok) = false then
         deallocate(toks)
-        return ""
+        return false
     end if
     deallocate(toks)
 
     dim smp as llama_sampler ptr = build_sampler_chain(_vocab, settings)
     if smp = 0 then
         _err = "Failed to create sampler chain"
-        return ""
+        return false
     end if
 
     dim result as string = ""
@@ -466,7 +467,8 @@ public function LlamaContext.askStream(byref systemPrompt as const string, byref
             _err = "llama_decode failed during generation (rc=" + str(rc2) + ")"
             llama_sampler_free(smp)
             _tokensUsed = nCur + 1
-            return result
+            outText = result
+            return false
         end if
 
         nCur += 1
@@ -476,7 +478,8 @@ public function LlamaContext.askStream(byref systemPrompt as const string, byref
     _tokensUsed = nCur
     llama_sampler_free(smp)
     _err = ""
-    return result
+    outText = result
+    return true
 end function
 
 public function createContext(byref model as LlamaModel, byval nCtx as long = 2048, byval nBatch as long = 512) as LlamaContext ptr
@@ -532,8 +535,8 @@ public destructor LlamaChat()
     _allTokCap = 0
 end destructor
 
-private sub LlamaChat.ensureMsgCap(byval need as long)
-    if need <= _msgCap then return
+private function LlamaChat.ensureMsgCap(byval need as long) as boolean
+    if need <= _msgCap then return true
     dim newCap as long = _msgCap
     if newCap < 16 then newCap = 16
     while newCap < need
@@ -541,6 +544,11 @@ private sub LlamaChat.ensureMsgCap(byval need as long)
     wend
     dim nr as string ptr = new string[newCap]
     dim nc as string ptr = new string[newCap]
+    if nr = 0 orelse nc = 0 then
+        if nr <> 0 then delete[] nr
+        if nc <> 0 then delete[] nc
+        return false
+    end if
     for i as long = 0 to _msgCount - 1
         nr[i] = _roles[i]
         nc[i] = _contents[i]
@@ -550,20 +558,22 @@ private sub LlamaChat.ensureMsgCap(byval need as long)
     _roles = nr
     _contents = nc
     _msgCap = newCap
-end sub
+    return true
+end function
 
-private sub LlamaChat.ensureTokCap(byval need as long)
-    if need <= _allTokCap then return
+private function LlamaChat.ensureTokCap(byval need as long) as boolean
+    if need <= _allTokCap then return true
     dim newCap as long = _allTokCap
     if newCap < 1024 then newCap = 1024
     while newCap < need
         newCap *= 2
     wend
     dim nt as llama_token ptr = reallocate(_allToks, newCap * sizeof(llama_token))
-    if nt = 0 then return
+    if nt = 0 then return false
     _allToks = nt
     _allTokCap = newCap
-end sub
+    return true
+end function
 
 public function LlamaChat.init(byref m as LlamaModel, byref systemPrompt as const string, byval ctxSize as long = 8192, byval nBatch as long = 512, byval reserveTokens as long = 256) as boolean
     if _ctx <> 0 then
@@ -599,7 +609,11 @@ public function LlamaChat.init(byref m as LlamaModel, byref systemPrompt as cons
     _err = ""
 
     '' Seed transcript with system message (not decoded until first say).
-    this.ensureMsgCap(1)
+    if this.ensureMsgCap(1) = false then
+        _err = "Out of memory growing chat transcript"
+        _status = CHAT_FAILED
+        return false
+    end if
     _roles[0] = "system"
     _contents[0] = _system
     _msgCount = 1
@@ -620,6 +634,7 @@ public function LlamaChat.tokensUsed() as long
 end function
 
 public function LlamaChat.tokensFree() as long
+    if _ctx = 0 then return 0
     dim freeTok as long = _nCtx - _nPast
     if freeTok < 0 then freeTok = 0
     return freeTok
@@ -656,7 +671,10 @@ public function LlamaChat.messageContent(byval index as long) as string
 end function
 
 public function LlamaChat.appendMessage(byref role as const string, byref content as const string) as boolean
-    this.ensureMsgCap(_msgCount + 1)
+    if this.ensureMsgCap(_msgCount + 1) = false then
+        _err = "Out of memory growing chat transcript"
+        return false
+    end if
     _roles[_msgCount] = role
     _contents[_msgCount] = content
     _msgCount += 1
@@ -743,7 +761,12 @@ private function LlamaChat.generate(byref settings as SamplerSettings, byval max
         end if
 
         '' append token to history
-        this.ensureTokCap(_nAllTok + 1)
+        if this.ensureTokCap(_nAllTok + 1) = false then
+            _err = "Out of memory growing token history"
+            llama_sampler_free(smp)
+            _nPast = nCur
+            return false
+        end if
         _allToks[_nAllTok] = tok
         _nAllTok += 1
 
@@ -778,7 +801,7 @@ private function LlamaChat.generate(byref settings as SamplerSettings, byval max
         if rc2 <> 0 then
             _err = "llama_decode failed during chat generation (rc=" + str(rc2) + ")"
             llama_sampler_free(smp)
-            _nPast = nCur + 1
+            _nPast = nCur
             return false
         end if
         nCur += 1
@@ -798,28 +821,41 @@ private function format_assistant_prefill() as string
     return "<|im_start|>assistant" + chr(10) + "<think></think>" + chr(10) + chr(10)
 end function
 
-public function LlamaChat.say(byref userText as const string, byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false) as string
-    return this.sayStream(userText, settings, maxTokens, asciiOnly, 0, 0)
+public function LlamaChat.say(byref userText as const string, byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byref outText as string) as ChatStatus
+    return this.sayStream(userText, settings, maxTokens, asciiOnly, 0, 0, outText)
 end function
 
-public function LlamaChat.sayStream(byref userText as const string, byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0) as string
+public function LlamaChat.sayStream(byref userText as const string, byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0, byref outText as string) as ChatStatus
+    outText = ""
     if _ctx = 0 orelse _model = 0 orelse _vocab = 0 then
         _err = "Chat is not initialized"
         _status = CHAT_FAILED
-        return ""
+        return _status
+    end if
+    if _status = CHAT_FAILED then
+        if _err = "" then _err = "Chat is in failed state; call init() to recover"
+        return CHAT_FAILED
     end if
 
     '' Append the user message to transcript.
-    this.appendMessage("user", userText)
+    if this.appendMessage("user", userText) = false then
+        _status = CHAT_FAILED
+        return _status
+    end if
 
-    return this.generateAssistantReply(settings, maxTokens, asciiOnly, onToken, userData)
+    return this.generateAssistantReply(settings, maxTokens, asciiOnly, onToken, userData, outText)
 end function
 
-public function LlamaChat.generateAssistantReply(byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0) as string
+public function LlamaChat.generateAssistantReply(byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0, byref outText as string) as ChatStatus
+    outText = ""
     if _ctx = 0 orelse _model = 0 orelse _vocab = 0 then
         _err = "Chat is not initialized"
         _status = CHAT_FAILED
-        return ""
+        return _status
+    end if
+    if _status = CHAT_FAILED then
+        if _err = "" then _err = "Chat is in failed state; call init() to recover"
+        return CHAT_FAILED
     end if
 
     '' Build delta text from undecoded messages.
@@ -854,28 +890,36 @@ public function LlamaChat.generateAssistantReply(byref settings as SamplerSettin
     if deltaToks = 0 then
         _err = "Tokenization failed for chat delta"
         _status = CHAT_FAILED
-        return ""
+        return _status
     end if
 
     '' Budget check: prompt delta + reserve must fit.
     dim need as long = nDelta + _reserve
     if need > (_nCtx - _nPast) then
         deallocate(deltaToks)
+        '' Roll back undecoded transcript messages so the transcript only contains
+        '' turns the context has seen. The chat remains usable.
+        _msgCount = _decodedMsgCount
         _err = "Chat context budget exhausted"
         _status = CHAT_FULL
-        '' Roll back the undecoded user message? No - keep transcript honest; caller sees CHAT_FULL.
-        return ""
+        outText = ""
+        return _status
     end if
 
     '' Decode delta.
     if this.decodeTokens(deltaToks, nDelta, _nPast) = false then
         deallocate(deltaToks)
         _status = CHAT_FAILED
-        return ""
+        return _status
     end if
 
     '' Append delta tokens to history.
-    this.ensureTokCap(_nAllTok + nDelta)
+    if this.ensureTokCap(_nAllTok + nDelta) = false then
+        deallocate(deltaToks)
+        _err = "Out of memory growing token history"
+        _status = CHAT_FAILED
+        return _status
+    end if
     for i as long = 0 to nDelta - 1
         _allToks[_nAllTok + i] = deltaToks[i]
     next
@@ -889,16 +933,22 @@ public function LlamaChat.generateAssistantReply(byref settings as SamplerSettin
     dim reply as string = ""
     if this.generate(settings, maxTokens, asciiOnly, onToken, userData, reply) = false then
         if _err = "" then _err = "Generation failed"
+        outText = reply
         _status = CHAT_FAILED
-        return reply
+        return _status
     end if
 
     '' Append assistant reply to transcript.
-    this.appendMessage("assistant", reply)
+    if this.appendMessage("assistant", reply) = false then
+        outText = reply
+        _status = CHAT_FAILED
+        return _status
+    end if
     _decodedMsgCount = _msgCount
     _status = CHAT_OK
     _err = ""
-    return reply
+    outText = reply
+    return _status
 end function
 
 public function LlamaChat.saveSession(byref path as const string) as boolean
@@ -936,8 +986,20 @@ public function LlamaChat.loadSession(byref path as const string) as boolean
         return false
     end if
 
+    if clng(nCount) > _nCtx then
+        deallocate(toks)
+        _err = "Session does not fit this chat context: session tokens=" + str(clng(nCount)) + " ctx=" + str(_nCtx)
+        _status = CHAT_FAILED
+        return false
+    end if
+
     '' Restore token history.
-    this.ensureTokCap(clng(nCount))
+    if this.ensureTokCap(clng(nCount)) = false then
+        deallocate(toks)
+        _err = "Out of memory growing token history for session load"
+        _status = CHAT_FAILED
+        return false
+    end if
     for i as uinteger = 0 to nCount - 1
         _allToks[i] = toks[i]
     next
@@ -1674,13 +1736,16 @@ public function LlamaTools.runTools(byref chat as LlamaChat, byref settings as S
 
         '' Append tool response as a user message.
         dim toolMsg as string = "<tool_response>" + chr(10) + toolResult + chr(10) + "</tool_response>"
-        chat.appendMessage("user", toolMsg)
+        if chat.appendMessage("user", toolMsg) = false then
+            _err = chat.lastError()
+            return lastReply
+        end if
 
         '' Generate next assistant reply.
-        lastReply = chat.generateAssistantReply(settings, maxTokens, asciiOnly)
+        dim replyStatus as ChatStatus = chat.generateAssistantReply(settings, maxTokens, asciiOnly, 0, 0, lastReply)
         rounds += 1
 
-        if chat.status() = CHAT_FULL orelse chat.status() = CHAT_FAILED then
+        if replyStatus = CHAT_FULL orelse replyStatus = CHAT_FAILED then
             return lastReply
         end if
     wend

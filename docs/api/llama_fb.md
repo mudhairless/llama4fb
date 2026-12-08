@@ -1,7 +1,7 @@
 # FreeBASIC documentation
 
 **Project:** llama_fb  
-**Generated:** 12-07-2026 17:57:46 by fbdoc 1.1.0  
+**Generated:** 12-07-2026 18:29:58 by fbdoc 1.1.0  
 **Parts:** 13 | **Members:** 154
 
 ## Contents
@@ -48,7 +48,7 @@ The caller must delete the returned context. On failure returns null; the model'
 
 **Returns** `LlamaContext ptr` &mdash; A new LlamaContext pointer, or null on failure.
 
-<sub>inc/llama_fb.bi:319</sub>
+<sub>inc/llama_fb.bi:323</sub>
 
 ### cosine
 
@@ -64,7 +64,7 @@ For normalized vectors this is the dot product. The result is meaningful only wh
 @param b Second normalized vector.  
 @param n Number of elements in each vector.
 
-<sub>inc/llama_fb.bi:735</sub>
+<sub>inc/llama_fb.bi:779</sub>
 
 ### cosine
 
@@ -79,7 +79,7 @@ Both embeddings must be L2-normalized and produced by the same model/profile con
 @param a First embedding.  
 @param b Second embedding.
 
-<sub>inc/llama_fb.bi:744</sub>
+<sub>inc/llama_fb.bi:788</sub>
 
 ### Fields and constants
 
@@ -358,13 +358,13 @@ Any previously owned context is freed first. On failure returns false and sets l
 ### ask
 
 ```freebasic
-function ask(byref systemPrompt as const string, byref userPrompt as const string, byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false) returns(string)
+function ask(byref systemPrompt as const string, byref userPrompt as const string, byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byref outText as string) returns(boolean)
 ```
 
 Generates a one-shot assistant reply for a system and user prompt.
 
   
-Clears KV/memory before each call. The prompt is formatted with ChatML markers and an empty think block. Returns an empty string on failure; inspect lastError() to distinguish failure from an empty model reply.  
+Clears KV/memory before each call. The prompt is formatted with ChatML markers and an empty think block. On success returns true and writes the reply to outText. On failure returns false, sets lastError(), and writes any partial text produced before the failure to outText.  
 
 
 | Parameter | Type | Direction | Default | Description |
@@ -374,21 +374,22 @@ Clears KV/memory before each call. The prompt is formatted with ChatML markers a
 | `settings` | `SamplerSettings` | byref |  | Sampling and grammar settings for generation. |
 | `maxTokens` | `long` | byval | 256 | Maximum number of tokens to generate. |
 | `asciiOnly` | `boolean` | byval | false | When true, non-ASCII characters are filtered from output. |
+| `outText` | `string` | byref |  | Receives the assistant reply text (partial on failure). |
 
-**Returns** `string` &mdash; The assistant reply text, or an empty string on failure.
+**Returns** `boolean` &mdash; True on success, false on failure.
 
-<sub>inc/llama_fb.bi:251</sub>
+<sub>inc/llama_fb.bi:253</sub>
 
 ### askStream
 
 ```freebasic
-function askStream(byref systemPrompt as const string, byref userPrompt as const string, byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0) returns(string)
+function askStream(byref systemPrompt as const string, byref userPrompt as const string, byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0, byref outText as string) returns(boolean)
 ```
 
 Generates a one-shot assistant reply and streams pieces to a callback.
 
   
-Behaves like ask() but invokes onToken for each generated text piece. Passing a null callback is equivalent to ask(). Returns an empty string on failure; inspect lastError() to distinguish failure from an empty model reply.  
+Behaves like ask() but invokes onToken for each generated text piece. Passing a null callback is equivalent to ask(). On success returns true and writes the reply to outText. On failure returns false, sets lastError(), and writes any partial text produced before the failure to outText.  
 
 
 | Parameter | Type | Direction | Default | Description |
@@ -400,10 +401,11 @@ Behaves like ask() but invokes onToken for each generated text piece. Passing a 
 | `asciiOnly` | `boolean` | byval | false | When true, non-ASCII characters are filtered from output. |
 | `onToken` | `TokenCallback` | byval | 0 | Callback invoked for each generated text piece, or 0 for none. |
 | `userData` | `any ptr` | byval | 0 | Caller pointer forwarded to onToken. |
+| `outText` | `string` | byref |  | Receives the assistant reply text (partial on failure). |
 
-**Returns** `string` &mdash; The assistant reply text, or an empty string on failure.
+**Returns** `boolean` &mdash; True on success, false on failure.
 
-<sub>inc/llama_fb.bi:266</sub>
+<sub>inc/llama_fb.bi:270</sub>
 
 ### lastError
 
@@ -415,7 +417,7 @@ Returns the last error message recorded by this context.
 
 **Returns** `string` &mdash; The error string, or an empty string when no error is recorded.
 
-<sub>inc/llama_fb.bi:270</sub>
+<sub>inc/llama_fb.bi:274</sub>
 
 ### tokensUsed
 
@@ -427,7 +429,7 @@ Returns the number of prompt tokens decoded for the last ask() call.
 
 **Returns** `long` &mdash; Prompt token count from the most recent generation.
 
-<sub>inc/llama_fb.bi:274</sub>
+<sub>inc/llama_fb.bi:278</sub>
 
 ### handle
 
@@ -439,7 +441,7 @@ Returns the underlying llama_context handle.
 
 **Returns** `llama_context ptr` &mdash; The raw context pointer, or null if not initialized.
 
-<sub>inc/llama_fb.bi:278</sub>
+<sub>inc/llama_fb.bi:282</sub>
 
 ### model
 
@@ -451,7 +453,7 @@ Returns the model handle used by this context.
 
 **Returns** `llama_model ptr` &mdash; The raw model pointer, or null if not initialized.
 
-<sub>inc/llama_fb.bi:282</sub>
+<sub>inc/llama_fb.bi:286</sub>
 
 ### vocab
 
@@ -463,7 +465,7 @@ Returns the vocabulary used by this context.
 
 **Returns** `const llama_vocab ptr` &mdash; The raw vocabulary pointer, or null if not initialized.
 
-<sub>inc/llama_fb.bi:286</sub>
+<sub>inc/llama_fb.bi:290</sub>
 
 ### decodePrompt
 
@@ -480,7 +482,7 @@ Decodes a prompt token array into the context KV cache.
 
 **Returns** `boolean` &mdash; True on success, false on decode failure.
 
-<sub>inc/llama_fb.bi:308</sub>
+<sub>inc/llama_fb.bi:312</sub>
 
 ### Fields and constants
 
@@ -497,16 +499,18 @@ Decodes a prompt token array into the context KV cache.
 
 ## Type LlamaChat
 
-`inc/llama_fb.bi:342` &middot; package `llama_fb`
+`inc/llama_fb.bi:352` &middot; package `llama_fb`
 
 Maintains a continuing multi-turn chat over one llama_context.
 
   
-One LlamaContext is kept for the whole conversation. The full transcript is held internally and re-decoded as needed. The context fills honestly: when there is not enough budget for the next turn, say() returns an empty string and status() reports CHAT_FULL instead of overflowing the context.  
+One LlamaContext is kept for the whole conversation. The full transcript is held internally and re-decoded as needed. The context fills honestly: when there is not enough budget for the next turn, say() rolls back the undecoded user message, sets status() to CHAT_FULL, and returns CHAT_FULL instead of overflowing the context. The chat remains usable after a CHAT_FULL refusal.  
+  
+CHAT_FAILED is terminal. After a mid-generation or mid-decode failure the KV cache, token history, and transcript may no longer agree, so further say() calls return CHAT_FAILED without touching the context. Call init() again to recover.  
   
 The budget model reserves reserveTokens of free context for generation headroom. tokensUsed() reports tokens currently in the KV cache, and tokensFree() reports remaining capacity. A turn is refused with CHAT_FULL when the prompt delta plus the reserve would exceed the remaining context.  
   
-saveSession() and loadSession() persist the KV state and token history to a llama.cpp session file. Loading a session restores the saved KV state, which includes the system prompt the session was saved with; a changed system prompt in code does not apply to a loaded session. Reconstruct the chat with the same system prompt and model before calling loadSession(). The token counts reported by saveSession() and lastSessionTokenCount() match when the same history is restored.  
+saveSession() and loadSession() persist the KV state and token history to a llama.cpp session file. The in-memory transcript is not saved or restored. Loading a session restores the saved KV state, which includes the system prompt the session was saved with; a changed system prompt in code does not apply to a loaded session. Reconstruct the chat with the same system prompt and model before calling loadSession(). The token counts reported by saveSession() and lastSessionTokenCount() match when the same history is restored.  
 
 
 ### destructor
@@ -517,7 +521,7 @@ function destructor()
 
 Destroys the wrapper and frees the owned chat context, if any.
 
-<sub>inc/llama_fb.bi:348</sub>
+<sub>inc/llama_fb.bi:358</sub>
 
 ### init
 
@@ -541,18 +545,20 @@ Creates the llama_context, stores the system prompt, and seeds the transcript wi
 
 **Returns** `boolean` &mdash; True on success, false on failure.
 
-<sub>inc/llama_fb.bi:361</sub>
+<sub>inc/llama_fb.bi:371</sub>
 
 ### say
 
 ```freebasic
-function say(byref userText as const string, byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false) returns(string)
+function say(byref userText as const string, byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byref outText as string) returns(ChatStatus)
 ```
 
 Sends a user turn and generates an assistant reply.
 
   
-Appends the user message to the transcript, decodes the new delta, and generates a reply. On success appends the assistant reply and returns it with status() set to CHAT_OK. If the budget is exhausted, returns an empty string with status() CHAT_FULL. On error returns an empty or partial string with status() CHAT_FAILED; inspect lastError().  
+Appends the user message to the transcript, decodes the new delta, and generates a reply. On success appends the assistant reply, writes it to outText, and returns CHAT_OK. If the context budget is exhausted, rolls back the undecoded user message so the transcript contains only turns the context has seen, sets outText to an empty string, and returns CHAT_FULL; the chat remains usable for a later in-budget turn. On error writes any partial text to outText and returns CHAT_FAILED; inspect lastError().  
+  
+CHAT_FAILED is terminal: after a mid-generation or mid-decode failure the KV cache, token history, and transcript may no longer agree, so further say() calls return CHAT_FAILED without touching the context. Call init() again to recover.  
 
 
 | Parameter | Type | Direction | Default | Description |
@@ -561,21 +567,22 @@ Appends the user message to the transcript, decodes the new delta, and generates
 | `settings` | `SamplerSettings` | byref |  | Sampling and grammar settings for generation. |
 | `maxTokens` | `long` | byval | 256 | Maximum number of tokens to generate. |
 | `asciiOnly` | `boolean` | byval | false | When true, non-ASCII characters are filtered from output. |
+| `outText` | `string` | byref |  | Receives the assistant reply text (partial on failure). |
 
-**Returns** `string` &mdash; The assistant reply text, or an empty string on refusal/failure.
+**Returns** `ChatStatus` &mdash; A ChatStatus value describing the turn outcome.
 
-<sub>inc/llama_fb.bi:375</sub>
+<sub>inc/llama_fb.bi:393</sub>
 
 ### sayStream
 
 ```freebasic
-function sayStream(byref userText as const string, byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0) returns(string)
+function sayStream(byref userText as const string, byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0, byref outText as string) returns(ChatStatus)
 ```
 
 Sends a user turn and streams the assistant reply pieces to a callback.
 
   
-Behaves like say() but invokes onToken for each generated text piece. Passing a null callback is equivalent to say().  
+Behaves like say() but invokes onToken for each generated text piece. Passing a null callback is equivalent to say(). On CHAT_FULL the undecoded user message is rolled back and the chat remains usable. CHAT_FAILED is terminal; call init() again to recover.  
 
 
 | Parameter | Type | Direction | Default | Description |
@@ -586,10 +593,11 @@ Behaves like say() but invokes onToken for each generated text piece. Passing a 
 | `asciiOnly` | `boolean` | byval | false | When true, non-ASCII characters are filtered from output. |
 | `onToken` | `TokenCallback` | byval | 0 | Callback invoked for each generated text piece, or 0 for none. |
 | `userData` | `any ptr` | byval | 0 | Caller pointer forwarded to onToken. |
+| `outText` | `string` | byref |  | Receives the assistant reply text (partial on failure). |
 
-**Returns** `string` &mdash; The assistant reply text, or an empty string on refusal/failure.
+**Returns** `ChatStatus` &mdash; A ChatStatus value describing the turn outcome.
 
-<sub>inc/llama_fb.bi:388</sub>
+<sub>inc/llama_fb.bi:409</sub>
 
 ### status
 
@@ -601,7 +609,7 @@ Returns the status of the last say() or generation operation.
 
 **Returns** `ChatStatus` &mdash; A ChatStatus value describing the last turn outcome.
 
-<sub>inc/llama_fb.bi:392</sub>
+<sub>inc/llama_fb.bi:413</sub>
 
 ### lastError
 
@@ -613,7 +621,7 @@ Returns the last error message recorded by this chat.
 
 **Returns** `string` &mdash; The error string, or an empty string when no error is recorded.
 
-<sub>inc/llama_fb.bi:396</sub>
+<sub>inc/llama_fb.bi:417</sub>
 
 ### tokensUsed
 
@@ -625,7 +633,7 @@ Returns the number of tokens currently held in the KV cache.
 
 **Returns** `long` &mdash; The current KV token position.
 
-<sub>inc/llama_fb.bi:400</sub>
+<sub>inc/llama_fb.bi:421</sub>
 
 ### tokensFree
 
@@ -635,9 +643,9 @@ function tokensFree() returns(long)
 
 Returns the number of free tokens remaining in the context window.
 
-**Returns** `long` &mdash; Remaining context capacity in tokens (never negative).
+**Returns** `long` &mdash; Remaining context capacity in tokens (never negative), or 0 when the chat has not been initialized.
 
-<sub>inc/llama_fb.bi:404</sub>
+<sub>inc/llama_fb.bi:426</sub>
 
 ### reserve
 
@@ -649,7 +657,7 @@ Returns the generation reserve configured for this chat.
 
 **Returns** `long` &mdash; The reserve token count used by the budget check.
 
-<sub>inc/llama_fb.bi:408</sub>
+<sub>inc/llama_fb.bi:430</sub>
 
 ### saveSession
 
@@ -669,7 +677,7 @@ On success records the saved token count for lastSessionTokenCount(). On failure
 
 **Returns** `boolean` &mdash; True on success, false on failure.
 
-<sub>inc/llama_fb.bi:416</sub>
+<sub>inc/llama_fb.bi:438</sub>
 
 ### loadSession
 
@@ -680,7 +688,9 @@ function loadSession(byref path as const string) returns(boolean)
 Loads KV state and token history from a llama.cpp session file.
 
   
-Restores the saved KV state, which includes the system prompt the session was saved with. A changed system prompt in code does not apply to a loaded session. Reconstruct the chat with the same system prompt and model before calling loadSession(). On failure returns false and sets lastError().  
+Session save/load restores KV state and token history only. The in-memory transcript is not saved or restored; it holds whatever the caller rebuilt, and messageCount(), messageRole(), and messageContent() describe that rebuilt transcript. Persisting the transcript is out of scope.  
+  
+Restores the saved KV state, which includes the system prompt the session was saved with. A changed system prompt in code does not apply to a loaded session. Reconstruct the chat with the same system prompt and model before calling loadSession(). The restored token count is validated against the chat's context size; if the session does not fit, the load fails with a specific lastError() and chat state is left unchanged. On failure returns false and sets lastError().  
 
 
 | Parameter | Type | Direction | Default | Description |
@@ -689,7 +699,7 @@ Restores the saved KV state, which includes the system prompt the session was sa
 
 **Returns** `boolean` &mdash; True on success, false on failure.
 
-<sub>inc/llama_fb.bi:426</sub>
+<sub>inc/llama_fb.bi:456</sub>
 
 ### lastSessionTokenCount
 
@@ -701,7 +711,7 @@ Returns the token count recorded by the last save or load operation.
 
 **Returns** `long` &mdash; The saved or loaded session token count.
 
-<sub>inc/llama_fb.bi:430</sub>
+<sub>inc/llama_fb.bi:460</sub>
 
 ### messageCount
 
@@ -713,7 +723,7 @@ Returns the number of messages in the transcript.
 
 **Returns** `long` &mdash; The transcript message count.
 
-<sub>inc/llama_fb.bi:436</sub>
+<sub>inc/llama_fb.bi:466</sub>
 
 ### messageRole
 
@@ -729,7 +739,7 @@ Returns the role of a transcript message.
 
 **Returns** `string` &mdash; The role string, or an empty string if the index is out of range.
 
-<sub>inc/llama_fb.bi:441</sub>
+<sub>inc/llama_fb.bi:471</sub>
 
 ### messageContent
 
@@ -745,7 +755,7 @@ Returns the content of a transcript message.
 
 **Returns** `string` &mdash; The message content, or an empty string if the index is out of range.
 
-<sub>inc/llama_fb.bi:446</sub>
+<sub>inc/llama_fb.bi:476</sub>
 
 ### appendMessage
 
@@ -764,20 +774,22 @@ Used by tool runners to record tool responses. The message is stored in the tran
 | `role` | `const string` | byref |  | Message role (for example user, assistant, or tool). |
 | `content` | `const string` | byref |  | Message text content. |
 
-**Returns** `boolean` &mdash; True on success.
+**Returns** `boolean` &mdash; True on success, false when transcript capacity could not be grown.
 
-<sub>inc/llama_fb.bi:455</sub>
+<sub>inc/llama_fb.bi:485</sub>
 
 ### generateAssistantReply
 
 ```freebasic
-function generateAssistantReply(byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0) returns(string)
+function generateAssistantReply(byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0, byref outText as string) returns(ChatStatus)
 ```
 
 Generates an assistant reply from the current transcript without adding a user message.
 
   
-Used by tool runners after appending a tool response message. On success appends the assistant reply to the transcript and sets status() to CHAT_OK. On budget exhaustion sets status() to CHAT_FULL. On error sets status() to CHAT_FAILED and sets lastError().  
+Used by tool runners after appending a tool response message. On success appends the assistant reply to the transcript, writes it to outText, and returns CHAT_OK. If the context budget is exhausted, rolls back undecoded transcript messages so the transcript contains only turns the context has seen, sets outText to an empty string, and returns CHAT_FULL. On error writes any partial text to outText, sets lastError(), and returns CHAT_FAILED.  
+  
+CHAT_FAILED is terminal: after a mid-generation or mid-decode failure the KV cache, token history, and transcript may no longer agree, so further calls return CHAT_FAILED without touching the context. Call init() again to recover.  
 
 
 | Parameter | Type | Direction | Default | Description |
@@ -787,10 +799,11 @@ Used by tool runners after appending a tool response message. On success appends
 | `asciiOnly` | `boolean` | byval | false | When true, non-ASCII characters are filtered from output. |
 | `onToken` | `TokenCallback` | byval | 0 | Callback invoked for each generated text piece, or 0 for none. |
 | `userData` | `any ptr` | byval | 0 | Caller pointer forwarded to onToken. |
+| `outText` | `string` | byref |  | Receives the assistant reply text (partial on failure). |
 
-**Returns** `string` &mdash; The assistant reply text, or an empty string on refusal/failure.
+**Returns** `ChatStatus` &mdash; A ChatStatus value describing the turn outcome.
 
-<sub>inc/llama_fb.bi:469</sub>
+<sub>inc/llama_fb.bi:508</sub>
 
 ### handle
 
@@ -802,7 +815,7 @@ Returns the underlying llama_context handle.
 
 **Returns** `llama_context ptr` &mdash; The raw context pointer, or null if not initialized.
 
-<sub>inc/llama_fb.bi:473</sub>
+<sub>inc/llama_fb.bi:512</sub>
 
 ### model
 
@@ -814,7 +827,7 @@ Returns the model handle used by this chat.
 
 **Returns** `llama_model ptr` &mdash; The raw model pointer, or null if not initialized.
 
-<sub>inc/llama_fb.bi:477</sub>
+<sub>inc/llama_fb.bi:516</sub>
 
 ### vocab
 
@@ -826,12 +839,12 @@ Returns the vocabulary used by this chat.
 
 **Returns** `const llama_vocab ptr` &mdash; The raw vocabulary pointer, or null if not initialized.
 
-<sub>inc/llama_fb.bi:481</sub>
+<sub>inc/llama_fb.bi:520</sub>
 
 ### ensureMsgCap
 
 ```freebasic
-function ensureMsgCap(byval need as long)
+function ensureMsgCap(byval need as long) returns(boolean)
 ```
 
 Ensures the transcript arrays can hold the requested number of messages.
@@ -840,21 +853,29 @@ Ensures the transcript arrays can hold the requested number of messages.
 |---|---|---|---|---|
 | `need` | `long` | byval |  | Required message capacity. |
 
-<sub>inc/llama_fb.bi:529</sub>
+**Returns** `boolean` &mdash; True on success, false when capacity could not be ensured.
+
+<sub>inc/llama_fb.bi:569</sub>
 
 ### ensureTokCap
 
 ```freebasic
-function ensureTokCap(byval need as long)
+function ensureTokCap(byval need as long) returns(boolean)
 ```
 
 Ensures the token history array can hold the requested number of tokens.
+
+  
+Returns false when the allocation fails. Callers must check the result and must not write past the existing buffer on failure.  
+
 
 | Parameter | Type | Direction | Default | Description |
 |---|---|---|---|---|
 | `need` | `long` | byval |  | Required token capacity. |
 
-<sub>inc/llama_fb.bi:532</sub>
+**Returns** `boolean` &mdash; True on success, false when capacity could not be ensured.
+
+<sub>inc/llama_fb.bi:576</sub>
 
 ### buildPrompt
 
@@ -866,7 +887,7 @@ Builds a prompt string from the current transcript.
 
 **Returns** `string` &mdash; The formatted prompt text.
 
-<sub>inc/llama_fb.bi:535</sub>
+<sub>inc/llama_fb.bi:579</sub>
 
 ### tokenizeText
 
@@ -884,7 +905,7 @@ Tokenizes text into a newly allocated token array.
 
 **Returns** `llama_token ptr` &mdash; A newly allocated token array, or null on failure.
 
-<sub>inc/llama_fb.bi:541</sub>
+<sub>inc/llama_fb.bi:585</sub>
 
 ### decodeTokens
 
@@ -902,7 +923,7 @@ Decodes tokens into the chat context starting at a KV position.
 
 **Returns** `boolean` &mdash; True on success, false on decode failure.
 
-<sub>inc/llama_fb.bi:547</sub>
+<sub>inc/llama_fb.bi:591</sub>
 
 ### generate
 
@@ -923,7 +944,7 @@ Runs the token generation loop and accumulates the reply text.
 
 **Returns** `boolean` &mdash; True on success, false on decode/generation failure.
 
-<sub>inc/llama_fb.bi:556</sub>
+<sub>inc/llama_fb.bi:600</sub>
 
 ### Fields and constants
 
@@ -952,7 +973,7 @@ Runs the token generation loop and accumulates the reply text.
 
 ## Type Embedding
 
-`inc/llama_fb.bi:566` &middot; package `llama_fb`
+`inc/llama_fb.bi:610` &middot; package `llama_fb`
 
 Owns a contiguous embedding vector returned by the embedder.
 
@@ -968,7 +989,7 @@ function constructor()
 
 Constructs an empty embedding (data = 0, count = 0).
 
-<sub>inc/llama_fb.bi:573</sub>
+<sub>inc/llama_fb.bi:617</sub>
 
 ### constructor
 
@@ -982,7 +1003,7 @@ Constructs a deep copy of another embedding.
 |---|---|---|---|---|
 | `other` | `const Embedding` | byref |  | Embedding to copy. |
 
-<sub>inc/llama_fb.bi:576</sub>
+<sub>inc/llama_fb.bi:620</sub>
 
 ### destructor
 
@@ -992,7 +1013,7 @@ function destructor()
 
 Releases the owned buffer when it is not null.
 
-<sub>inc/llama_fb.bi:578</sub>
+<sub>inc/llama_fb.bi:622</sub>
 
 ### let
 
@@ -1010,7 +1031,7 @@ Frees the current buffer before copying. Safe under self-assignment.
 |---|---|---|---|---|
 | `other` | `const Embedding` | byref |  | Embedding to copy. |
 
-<sub>inc/llama_fb.bi:583</sub>
+<sub>inc/llama_fb.bi:627</sub>
 
 ### Fields and constants
 
@@ -1023,7 +1044,7 @@ Frees the current buffer before copying. Safe under self-assignment.
 
 ## Type LlamaEmbedder
 
-`inc/llama_fb.bi:594` &middot; package `llama_fb`
+`inc/llama_fb.bi:638` &middot; package `llama_fb`
 
 Computes text embeddings with a loaded GGUF embedding model.
 
@@ -1039,7 +1060,7 @@ function destructor()
 
 Destroys the embedder and frees the owned context and model.
 
-<sub>inc/llama_fb.bi:600</sub>
+<sub>inc/llama_fb.bi:644</sub>
 
 ### load
 
@@ -1061,7 +1082,7 @@ Applies the selected profile (pooling, context size, tokenization, and prefixes)
 
 **Returns** `boolean` &mdash; True on success, false on failure.
 
-<sub>inc/llama_fb.bi:611</sub>
+<sub>inc/llama_fb.bi:655</sub>
 
 ### loadQwen3Default
 
@@ -1083,7 +1104,7 @@ Uses the qwen3 profile (EMBED_QWEN3). The download uses curl and requires networ
 
 **Returns** `boolean` &mdash; True on success, false on failure.
 
-<sub>inc/llama_fb.bi:620</sub>
+<sub>inc/llama_fb.bi:664</sub>
 
 ### loadNomicDefault
 
@@ -1105,7 +1126,7 @@ Uses the nomic profile (EMBED_NOMIC). The download uses curl and requires networ
 
 **Returns** `boolean` &mdash; True on success, false on failure.
 
-<sub>inc/llama_fb.bi:629</sub>
+<sub>inc/llama_fb.bi:673</sub>
 
 ### embedDocument
 
@@ -1125,7 +1146,7 @@ Applies the profile's document prefix, computes the embedding, and L2 normalizes
 
 **Returns** `Embedding` &mdash; An owning embedding, or an empty embedding on failure.
 
-<sub>inc/llama_fb.bi:639</sub>
+<sub>inc/llama_fb.bi:683</sub>
 
 ### embedQuery
 
@@ -1145,7 +1166,7 @@ Applies the profile's query prefix, computes the embedding, and L2 normalizes it
 
 **Returns** `Embedding` &mdash; An owning embedding, or an empty embedding on failure.
 
-<sub>inc/llama_fb.bi:650</sub>
+<sub>inc/llama_fb.bi:694</sub>
 
 ### embedDocumentTo
 
@@ -1166,7 +1187,7 @@ Applies the profile's document prefix and writes an L2-normalized vector. On fai
 
 **Returns** `boolean` &mdash; True on success, false on failure.
 
-<sub>inc/llama_fb.bi:659</sub>
+<sub>inc/llama_fb.bi:703</sub>
 
 ### embedQueryTo
 
@@ -1187,7 +1208,7 @@ Applies the profile's query prefix and writes an L2-normalized vector. On failur
 
 **Returns** `boolean` &mdash; True on success, false on failure.
 
-<sub>inc/llama_fb.bi:668</sub>
+<sub>inc/llama_fb.bi:712</sub>
 
 ### lastError
 
@@ -1199,7 +1220,7 @@ Returns the last error message recorded by this embedder.
 
 **Returns** `string` &mdash; The error string, or an empty string when no error is recorded.
 
-<sub>inc/llama_fb.bi:672</sub>
+<sub>inc/llama_fb.bi:716</sub>
 
 ### embeddingSize
 
@@ -1211,7 +1232,7 @@ Returns the embedding vector dimension.
 
 **Returns** `long` &mdash; The number of single values in each embedding vector.
 
-<sub>inc/llama_fb.bi:676</sub>
+<sub>inc/llama_fb.bi:720</sub>
 
 ### handle
 
@@ -1223,7 +1244,7 @@ Returns the underlying llama_context handle.
 
 **Returns** `llama_context ptr` &mdash; The raw context pointer, or null if not initialized.
 
-<sub>inc/llama_fb.bi:680</sub>
+<sub>inc/llama_fb.bi:724</sub>
 
 ### model
 
@@ -1235,7 +1256,7 @@ Returns the underlying llama_model handle.
 
 **Returns** `llama_model ptr` &mdash; The raw model pointer, or null if not loaded.
 
-<sub>inc/llama_fb.bi:684</sub>
+<sub>inc/llama_fb.bi:728</sub>
 
 ### vocab
 
@@ -1247,7 +1268,7 @@ Returns the vocabulary associated with the embedding model.
 
 **Returns** `const llama_vocab ptr` &mdash; The raw vocabulary pointer, or null if not loaded.
 
-<sub>inc/llama_fb.bi:688</sub>
+<sub>inc/llama_fb.bi:732</sub>
 
 ### profile
 
@@ -1259,7 +1280,7 @@ Returns the active embedding profile.
 
 **Returns** `EmbedProfileKind` &mdash; The selected EmbedProfileKind value.
 
-<sub>inc/llama_fb.bi:692</sub>
+<sub>inc/llama_fb.bi:736</sub>
 
 ### embedOne
 
@@ -1276,7 +1297,7 @@ Computes an embedding for prepared text into a caller buffer.
 
 **Returns** `boolean` &mdash; True on success, false on failure.
 
-<sub>inc/llama_fb.bi:724</sub>
+<sub>inc/llama_fb.bi:768</sub>
 
 ### Fields and constants
 
@@ -1298,7 +1319,7 @@ Computes an embedding for prepared text into a caller buffer.
 
 ## Type LlamaToolDef
 
-`inc/llama_fb.bi:764` &middot; package `llama_fb`
+`inc/llama_fb.bi:808` &middot; package `llama_fb`
 
 Describes one registered tool and its handler.
 
@@ -1316,7 +1337,7 @@ Describes one registered tool and its handler.
 
 ## Type LlamaToolCall
 
-`inc/llama_fb.bi:778` &middot; package `llama_fb`
+`inc/llama_fb.bi:822` &middot; package `llama_fb`
 
 Parsed tool call extracted from model output.
 
@@ -1333,7 +1354,7 @@ Parsed tool call extracted from model output.
 
 ## Type LlamaTools
 
-`inc/llama_fb.bi:795` &middot; package `llama_fb`
+`inc/llama_fb.bi:839` &middot; package `llama_fb`
 
 Registers tool handlers and runs a parse/dispatch tool loop.
 
@@ -1349,7 +1370,7 @@ function destructor()
 
 Destroys the tool registry and frees its storage.
 
-<sub>inc/llama_fb.bi:801</sub>
+<sub>inc/llama_fb.bi:845</sub>
 
 ### add
 
@@ -1373,7 +1394,7 @@ On failure returns false and sets lastError() (for example when handler is null)
 
 **Returns** `boolean` &mdash; True on success, false on failure.
 
-<sub>inc/llama_fb.bi:813</sub>
+<sub>inc/llama_fb.bi:857</sub>
 
 ### count
 
@@ -1385,7 +1406,7 @@ Returns the number of registered tools.
 
 **Returns** `long` &mdash; The registered tool count.
 
-<sub>inc/llama_fb.bi:817</sub>
+<sub>inc/llama_fb.bi:861</sub>
 
 ### lastError
 
@@ -1397,7 +1418,7 @@ Returns the last error message recorded by this tool registry.
 
 **Returns** `string` &mdash; The error string, or an empty string when no error is recorded.
 
-<sub>inc/llama_fb.bi:821</sub>
+<sub>inc/llama_fb.bi:865</sub>
 
 ### definitionsJson
 
@@ -1413,7 +1434,7 @@ The array is suitable for prompt injection. Each entry contains the tool name, d
 
 **Returns** `string` &mdash; A JSON array string, or "[]" when no tools are registered.
 
-<sub>inc/llama_fb.bi:828</sub>
+<sub>inc/llama_fb.bi:872</sub>
 
 ### parseToolCall
 
@@ -1433,7 +1454,7 @@ Tries the tag format first (<tool_call> / <function=name> / parameter blocks) an
 
 **Returns** `LlamaToolCall` &mdash; The parsed tool call result.
 
-<sub>inc/llama_fb.bi:837</sub>
+<sub>inc/llama_fb.bi:881</sub>
 
 ### dispatch
 
@@ -1453,7 +1474,7 @@ Runs the handler by name and returns its result string. For an invalid call, unk
 
 **Returns** `string` &mdash; The handler result, or an error string.
 
-<sub>inc/llama_fb.bi:846</sub>
+<sub>inc/llama_fb.bi:890</sub>
 
 ### runTools
 
@@ -1477,7 +1498,7 @@ Parses the latest assistant reply in the chat. When it is a tool call, the call 
 
 **Returns** `string` &mdash; The final assistant reply text.
 
-<sub>inc/llama_fb.bi:862</sub>
+<sub>inc/llama_fb.bi:906</sub>
 
 ### lastToolCallCount
 
@@ -1489,7 +1510,7 @@ Returns the number of tool invocations performed by the last runTools() call.
 
 **Returns** `long` &mdash; The tool call count from the most recent runTools() execution.
 
-<sub>inc/llama_fb.bi:866</sub>
+<sub>inc/llama_fb.bi:910</sub>
 
 ### ensureCap
 
@@ -1503,7 +1524,7 @@ Ensures the tool definition array can hold the requested number of tools.
 |---|---|---|---|---|
 | `need` | `long` | byval |  | Required tool capacity. |
 
-<sub>inc/llama_fb.bi:882</sub>
+<sub>inc/llama_fb.bi:926</sub>
 
 ### Fields and constants
 

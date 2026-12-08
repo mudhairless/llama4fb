@@ -240,21 +240,24 @@ namespace llama_fb
             '' Generates a one-shot assistant reply for a system and user prompt.
             ''
             '' Clears KV/memory before each call. The prompt is formatted with ChatML
-            '' markers and an empty think block. Returns an empty string on failure;
-            '' inspect lastError() to distinguish failure from an empty model reply.
+            '' markers and an empty think block. On success returns true and writes the
+            '' reply to outText. On failure returns false, sets lastError(), and writes
+            '' any partial text produced before the failure to outText.
             '' @param systemPrompt System instruction for the turn.
             '' @param userPrompt User message for the turn.
             '' @param settings Sampling and grammar settings for generation.
             '' @param maxTokens Maximum number of tokens to generate.
             '' @param asciiOnly When true, non-ASCII characters are filtered from output.
-            '' @return The assistant reply text, or an empty string on failure.
-            declare function ask(byref systemPrompt as const string, byref userPrompt as const string, byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false) as string
+            '' @param outText Receives the assistant reply text (partial on failure).
+            '' @return True on success, false on failure.
+            declare function ask(byref systemPrompt as const string, byref userPrompt as const string, byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byref outText as string) as boolean
 
             '' Generates a one-shot assistant reply and streams pieces to a callback.
             ''
             '' Behaves like ask() but invokes onToken for each generated text piece.
-            '' Passing a null callback is equivalent to ask(). Returns an empty string on
-            '' failure; inspect lastError() to distinguish failure from an empty model reply.
+            '' Passing a null callback is equivalent to ask(). On success returns true and
+            '' writes the reply to outText. On failure returns false, sets lastError(), and
+            '' writes any partial text produced before the failure to outText.
             '' @param systemPrompt System instruction for the turn.
             '' @param userPrompt User message for the turn.
             '' @param settings Sampling and grammar settings for generation.
@@ -262,8 +265,9 @@ namespace llama_fb
             '' @param asciiOnly When true, non-ASCII characters are filtered from output.
             '' @param onToken Callback invoked for each generated text piece, or 0 for none.
             '' @param userData Caller pointer forwarded to onToken.
-            '' @return The assistant reply text, or an empty string on failure.
-            declare function askStream(byref systemPrompt as const string, byref userPrompt as const string, byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0) as string
+            '' @param outText Receives the assistant reply text (partial on failure).
+            '' @return True on success, false on failure.
+            declare function askStream(byref systemPrompt as const string, byref userPrompt as const string, byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0, byref outText as string) as boolean
 
             '' Returns the last error message recorded by this context.
             '' @return The error string, or an empty string when no error is recorded.
@@ -324,8 +328,14 @@ namespace llama_fb
     ''
     '' One LlamaContext is kept for the whole conversation. The full transcript is
     '' held internally and re-decoded as needed. The context fills honestly: when
-    '' there is not enough budget for the next turn, say() returns an empty string
-    '' and status() reports CHAT_FULL instead of overflowing the context.
+    '' there is not enough budget for the next turn, say() rolls back the undecoded
+    '' user message, sets status() to CHAT_FULL, and returns CHAT_FULL instead of
+    '' overflowing the context. The chat remains usable after a CHAT_FULL refusal.
+    ''
+    '' CHAT_FAILED is terminal. After a mid-generation or mid-decode failure the KV
+    '' cache, token history, and transcript may no longer agree, so further say()
+    '' calls return CHAT_FAILED without touching the context. Call init() again to
+    '' recover.
     ''
     '' The budget model reserves reserveTokens of free context for generation headroom.
     '' tokensUsed() reports tokens currently in the KV cache, and tokensFree() reports
@@ -333,12 +343,12 @@ namespace llama_fb
     '' the reserve would exceed the remaining context.
     ''
     '' saveSession() and loadSession() persist the KV state and token history to a
-    '' llama.cpp session file. Loading a session restores the saved KV state, which
-    '' includes the system prompt the session was saved with; a changed system prompt
-    '' in code does not apply to a loaded session. Reconstruct the chat with the same
-    '' system prompt and model before calling loadSession(). The token counts reported
-    '' by saveSession() and lastSessionTokenCount() match when the same history is
-    '' restored.
+    '' llama.cpp session file. The in-memory transcript is not saved or restored.
+    '' Loading a session restores the saved KV state, which includes the system prompt
+    '' the session was saved with; a changed system prompt in code does not apply to a
+    '' loaded session. Reconstruct the chat with the same system prompt and model before
+    '' calling loadSession(). The token counts reported by saveSession() and
+    '' lastSessionTokenCount() match when the same history is restored.
     type LlamaChat
         public:
             '' Constructs an empty chat wrapper with no active context.
@@ -363,29 +373,40 @@ namespace llama_fb
             '' Sends a user turn and generates an assistant reply.
             ''
             '' Appends the user message to the transcript, decodes the new delta, and
-            '' generates a reply. On success appends the assistant reply and returns it
-            '' with status() set to CHAT_OK. If the budget is exhausted, returns an empty
-            '' string with status() CHAT_FULL. On error returns an empty or partial string
-            '' with status() CHAT_FAILED; inspect lastError().
+            '' generates a reply. On success appends the assistant reply, writes it to
+            '' outText, and returns CHAT_OK. If the context budget is exhausted, rolls back
+            '' the undecoded user message so the transcript contains only turns the context
+            '' has seen, sets outText to an empty string, and returns CHAT_FULL; the chat
+            '' remains usable for a later in-budget turn. On error writes any partial text
+            '' to outText and returns CHAT_FAILED; inspect lastError().
+            ''
+            '' CHAT_FAILED is terminal: after a mid-generation or mid-decode failure the
+            '' KV cache, token history, and transcript may no longer agree, so further say()
+            '' calls return CHAT_FAILED without touching the context. Call init() again to
+            '' recover.
             '' @param userText User message to append to the conversation.
             '' @param settings Sampling and grammar settings for generation.
             '' @param maxTokens Maximum number of tokens to generate.
             '' @param asciiOnly When true, non-ASCII characters are filtered from output.
-            '' @return The assistant reply text, or an empty string on refusal/failure.
-            declare function say(byref userText as const string, byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false) as string
+            '' @param outText Receives the assistant reply text (partial on failure).
+            '' @return A ChatStatus value describing the turn outcome.
+            declare function say(byref userText as const string, byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byref outText as string) as ChatStatus
 
             '' Sends a user turn and streams the assistant reply pieces to a callback.
             ''
             '' Behaves like say() but invokes onToken for each generated text piece.
-            '' Passing a null callback is equivalent to say().
+            '' Passing a null callback is equivalent to say(). On CHAT_FULL the undecoded
+            '' user message is rolled back and the chat remains usable. CHAT_FAILED is
+            '' terminal; call init() again to recover.
             '' @param userText User message to append to the conversation.
             '' @param settings Sampling and grammar settings for generation.
             '' @param maxTokens Maximum number of tokens to generate.
             '' @param asciiOnly When true, non-ASCII characters are filtered from output.
             '' @param onToken Callback invoked for each generated text piece, or 0 for none.
             '' @param userData Caller pointer forwarded to onToken.
-            '' @return The assistant reply text, or an empty string on refusal/failure.
-            declare function sayStream(byref userText as const string, byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0) as string
+            '' @param outText Receives the assistant reply text (partial on failure).
+            '' @return A ChatStatus value describing the turn outcome.
+            declare function sayStream(byref userText as const string, byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0, byref outText as string) as ChatStatus
 
             '' Returns the status of the last say() or generation operation.
             '' @return A ChatStatus value describing the last turn outcome.
@@ -400,7 +421,8 @@ namespace llama_fb
             declare function tokensUsed() as long
 
             '' Returns the number of free tokens remaining in the context window.
-            '' @return Remaining context capacity in tokens (never negative).
+            '' @return Remaining context capacity in tokens (never negative), or 0 when
+            '' the chat has not been initialized.
             declare function tokensFree() as long
 
             '' Returns the generation reserve configured for this chat.
@@ -417,10 +439,18 @@ namespace llama_fb
 
             '' Loads KV state and token history from a llama.cpp session file.
             ''
+            '' Session save/load restores KV state and token history only. The in-memory
+            '' transcript is not saved or restored; it holds whatever the caller rebuilt,
+            '' and messageCount(), messageRole(), and messageContent() describe that
+            '' rebuilt transcript. Persisting the transcript is out of scope.
+            ''
             '' Restores the saved KV state, which includes the system prompt the session
             '' was saved with. A changed system prompt in code does not apply to a loaded
             '' session. Reconstruct the chat with the same system prompt and model before
-            '' calling loadSession(). On failure returns false and sets lastError().
+            '' calling loadSession(). The restored token count is validated against the
+            '' chat's context size; if the session does not fit, the load fails with a
+            '' specific lastError() and chat state is left unchanged. On failure returns
+            '' false and sets lastError().
             '' @param path Session file path to load.
             '' @return True on success, false on failure.
             declare function loadSession(byref path as const string) as boolean
@@ -451,22 +481,31 @@ namespace llama_fb
             '' transcript and will be included in the next prompt delta.
             '' @param role Message role (for example user, assistant, or tool).
             '' @param content Message text content.
-            '' @return True on success.
+            '' @return True on success, false when transcript capacity could not be grown.
             declare function appendMessage(byref role as const string, byref content as const string) as boolean
 
             '' Generates an assistant reply from the current transcript without adding a user message.
             ''
             '' Used by tool runners after appending a tool response message. On success
-            '' appends the assistant reply to the transcript and sets status() to CHAT_OK.
-            '' On budget exhaustion sets status() to CHAT_FULL. On error sets status() to
-            '' CHAT_FAILED and sets lastError().
+            '' appends the assistant reply to the transcript, writes it to outText, and
+            '' returns CHAT_OK. If the context budget is exhausted, rolls back undecoded
+            '' transcript messages so the transcript contains only turns the context has
+            '' seen, sets outText to an empty string, and returns CHAT_FULL. On error
+            '' writes any partial text to outText, sets lastError(), and returns
+            '' CHAT_FAILED.
+            ''
+            '' CHAT_FAILED is terminal: after a mid-generation or mid-decode failure the
+            '' KV cache, token history, and transcript may no longer agree, so further
+            '' calls return CHAT_FAILED without touching the context. Call init() again to
+            '' recover.
             '' @param settings Sampling and grammar settings for generation.
             '' @param maxTokens Maximum number of tokens to generate.
             '' @param asciiOnly When true, non-ASCII characters are filtered from output.
             '' @param onToken Callback invoked for each generated text piece, or 0 for none.
             '' @param userData Caller pointer forwarded to onToken.
-            '' @return The assistant reply text, or an empty string on refusal/failure.
-            declare function generateAssistantReply(byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0) as string
+            '' @param outText Receives the assistant reply text (partial on failure).
+            '' @return A ChatStatus value describing the turn outcome.
+            declare function generateAssistantReply(byref settings as SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0, byref outText as string) as ChatStatus
 
             '' Returns the underlying llama_context handle.
             '' @return The raw context pointer, or null if not initialized.
@@ -526,10 +565,15 @@ namespace llama_fb
 
             '' Ensures the transcript arrays can hold the requested number of messages.
             '' @param need Required message capacity.
-            declare sub ensureMsgCap(byval need as long)
+            '' @return True on success, false when capacity could not be ensured.
+            declare function ensureMsgCap(byval need as long) as boolean
             '' Ensures the token history array can hold the requested number of tokens.
+            ''
+            '' Returns false when the allocation fails. Callers must check the result
+            '' and must not write past the existing buffer on failure.
             '' @param need Required token capacity.
-            declare sub ensureTokCap(byval need as long)
+            '' @return True on success, false when capacity could not be ensured.
+            declare function ensureTokCap(byval need as long) as boolean
             '' Builds a prompt string from the current transcript.
             '' @return The formatted prompt text.
             declare function buildPrompt() as string

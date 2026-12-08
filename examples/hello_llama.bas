@@ -17,7 +17,12 @@ if ctx = 0 then
 end if
 
 dim settings as llama_fb.SamplerSettings = llama_fb.SamplerSettings.general()
-dim reply as string = ctx->ask("You are a helpful assistant. Use only ASCII characters in your reply.", "Hello! Who are you?", settings, 120, true)
+dim reply as string
+if ctx->ask("You are a helpful assistant. Use only ASCII characters in your reply.", "Hello! Who are you?", settings, 120, true, reply) = false then
+    print "Error: " & ctx->lastError()
+    delete ctx
+    end 1
+end if
 print "Assistant: " & reply
 
 delete ctx
