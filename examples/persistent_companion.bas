@@ -659,10 +659,11 @@ sub save_session()
 end sub
 
 ' ---------- streaming callback: keep Pip's face moving ----------
-sub token_draw_cb(byval tokenText as const zstring ptr, byval userData as any ptr)
+function token_draw_cb(byval tokenText as const zstring ptr, byval userData as any ptr) as boolean
     if demoMode = 1 andalso inkey = chr(27) then demoAbort = 1
     draw_header()
-end sub
+    return true
+end function
 
 ' ---------- recall verdicts ----------
 sub log_recall(userInput as string, reply as string)
