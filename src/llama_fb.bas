@@ -1664,6 +1664,23 @@ public function LlamaTools.definitionsJson() as string
     return out
 end function
 
+public function LlamaTools.systemPromptSection() as string
+    if _count <= 0 then return ""
+    dim s as string = ""
+    s += chr(10) & "# Tools" & chr(10) & chr(10) & "You have access to the following functions:" & chr(10) & chr(10) & "<tools>" & chr(10)
+    s += this.definitionsJson()
+    s += chr(10) & "</tools>" & chr(10) & chr(10)
+    s += "If you choose to call a function ONLY reply in the following format with NO suffix:" & chr(10) & chr(10)
+    s += "<tool_call>" & chr(10) & "<function=example_function_name>" & chr(10) & "<parameter=example_parameter_1>" & chr(10) & "value_1" & chr(10) & "</parameter>" & chr(10) & "<parameter=example_parameter_2>" & chr(10) & "This is the value for the second parameter" & chr(10) & "that can span" & chr(10) & "multiple lines" & chr(10) & "</parameter>" & chr(10) & "</function>" & chr(10) & "</tool_call>" & chr(10) & chr(10)
+    s += "<IMPORTANT>" & chr(10) & "Reminder:" & chr(10)
+    s += "- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags" & chr(10)
+    s += "- Required parameters MUST be specified" & chr(10)
+    s += "- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after" & chr(10)
+    s += "- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls" & chr(10)
+    s += "</IMPORTANT>"
+    return s
+end function
+
 public function LlamaTools.parseToolCall(byref modelOutput as const string) as LlamaToolCall
     dim r as LlamaToolCall
     r.ok = false

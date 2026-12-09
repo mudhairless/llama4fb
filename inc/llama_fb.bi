@@ -945,6 +945,17 @@ namespace llama_fb
             '' @return A JSON array string, or "[]" when no tools are registered.
             declare function definitionsJson() as string
 
+            '' Builds the prompt section that describes the registered tools to the model.
+            ''
+            '' The returned text is ready to append to a system prompt. It contains a
+            '' "# Tools" header, the tool definitions in a <tools> block, the required
+            '' <tool_call> format with an example call, and a reminder block. The format
+            '' matches what parseToolCall() accepts and what runTools() produces.
+            ''
+            '' When no tools are registered, returns an empty string.
+            '' @return The complete tool prompt section, or "" when no tools are registered.
+            declare function systemPromptSection() as string
+
             '' Parses a tool call from model output.
             ''
             '' Tries the tag format first (<tool_call> / <function=name> / parameter

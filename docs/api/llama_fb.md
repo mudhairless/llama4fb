@@ -1,8 +1,8 @@
 # FreeBASIC documentation
 
 **Project:** llama_fb  
-**Generated:** 12-09-2026 11:13:17 by fbdoc 1.1.0  
-**Parts:** 13 | **Members:** 161
+**Generated:** 12-09-2026 12:12:11 by fbdoc 1.1.0  
+**Parts:** 13 | **Members:** 162
 
 ## Contents
 
@@ -1562,6 +1562,24 @@ The array is suitable for prompt injection. Each entry contains the tool name, d
 
 <sub>inc/llama_fb.bi:946</sub>
 
+### systemPromptSection
+
+```freebasic
+function systemPromptSection() returns(string)
+```
+
+Builds the prompt section that describes the registered tools to the model.
+
+  
+The returned text is ready to append to a system prompt. It contains a "# Tools" header, the tool definitions in a <tools> block, the required <tool_call> format with an example call, and a reminder block. The format matches what parseToolCall() accepts and what runTools() produces.  
+  
+When no tools are registered, returns an empty string.  
+
+
+**Returns** `string` &mdash; The complete tool prompt section, or "" when no tools are registered.
+
+<sub>inc/llama_fb.bi:957</sub>
+
 ### dispatch
 
 ```freebasic
@@ -1582,7 +1600,7 @@ Result contract: a result beginning with "Error:" means a dispatch failure occur
 
 **Returns** `string` &mdash; The handler result, or an error string beginning with "Error:" on dispatch failure.
 
-<sub>inc/llama_fb.bi:971</sub>
+<sub>inc/llama_fb.bi:982</sub>
 
 ### runTools
 
@@ -1606,7 +1624,7 @@ Parses the latest assistant reply in the chat. When it is a tool call, the call 
 
 **Returns** `string` &mdash; The final assistant reply text.
 
-<sub>inc/llama_fb.bi:987</sub>
+<sub>inc/llama_fb.bi:998</sub>
 
 ### lastToolCallCount
 
@@ -1618,7 +1636,7 @@ Returns the number of tool invocations performed by the last runTools() call.
 
 **Returns** `long` &mdash; The tool call count from the most recent runTools() execution.
 
-<sub>inc/llama_fb.bi:991</sub>
+<sub>inc/llama_fb.bi:1002</sub>
 
 ### ensureCap
 
@@ -1632,7 +1650,7 @@ Ensures the tool definition array can hold the requested number of tools.
 |---|---|---|---|---|
 | `need` | `long` | byval |  | Required tool capacity. |
 
-<sub>inc/llama_fb.bi:1007</sub>
+<sub>inc/llama_fb.bi:1018</sub>
 
 ### constructor
 
@@ -1646,7 +1664,7 @@ Non-copyable: owns the tool definitions array.
 |---|---|---|---|---|
 | `` | `const LlamaTools` | byref |  |  |
 
-<sub>inc/llama_fb.bi:1010</sub>
+<sub>inc/llama_fb.bi:1021</sub>
 
 ### let
 
@@ -1660,7 +1678,7 @@ Non-copyable assignment operator.
 |---|---|---|---|---|
 | `` | `const LlamaTools` | byref |  |  |
 
-<sub>inc/llama_fb.bi:1012</sub>
+<sub>inc/llama_fb.bi:1023</sub>
 
 ### Fields and constants
 
