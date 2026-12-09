@@ -76,6 +76,8 @@ namespace llama_fb
         FINISH_MAX_TOKENS = 2
         '' The streaming callback returned false to stop generation.
         FINISH_STOPPED = 3
+        '' A configured stop sequence was found in the accumulated output.
+        FINISH_STOP_SEQUENCE = 4
     end enum
 
     '' Selects the embedding model profile and its prompt/pooling conventions.
@@ -134,6 +136,20 @@ namespace llama_fb
         grammarStr as string
         '' Grammar root rule name, empty meaning "root".
         grammarRoot as string
+        '' Stop sequence. Empty means disabled. When non-empty, generation ends as a
+        '' successful completion as soon as this exact text appears in the accumulated
+        '' result: the returned text is truncated at the start of the match so the stop
+        '' text never appears in the returned text and never enters a chat transcript.
+        '' The token that completed the match is counted like the callback-stop path.
+        '' For LlamaContext.ask()/askStream() this sets finishReason() to
+        '' FINISH_STOP_SEQUENCE; chat calls still report CHAT_OK and finalize the
+        '' truncated reply as the assistant turn.
+        '' Streaming caveat: the piece that completes the match is not delivered to the
+        '' token callback. A stop sequence split across pieces can leak its first
+        '' fragment to the callback in an earlier piece; the returned text is always
+        '' truncated cleanly regardless.
+        '' Example (stop at the first newline): settings.stopOn = !"\n"
+        stopOn as string
 
         '' Loads GBNF grammar text from a file into this settings record.
         ''

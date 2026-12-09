@@ -631,16 +631,30 @@ public function LlamaContext.askStream(byref systemPrompt as const string, byref
         dim pbuf as zstring ptr = callocate(512)
         if pbuf = 0 then exit while
         dim stopNow as boolean = false
+        dim stopSeq as boolean = false
         dim plen as long = llama_token_to_piece(_vocab, tok, pbuf, 512, 0, true)
         if plen > 0 then
             dim piece as string = left(*pbuf, plen)
             if asciiOnly then piece = filter_ascii(piece)
             result += piece
-            if onToken <> 0 then
+            if len(settings.stopOn) > 0 then
+                dim stopPos as long = instr(result, settings.stopOn)
+                if stopPos > 0 then
+                    result = left(result, stopPos - 1)
+                    stopSeq = true
+                end if
+            end if
+            if stopSeq = false andalso onToken <> 0 then
                 if onToken(strptr(piece), userData) = false then stopNow = true
             end if
         end if
         deallocate(pbuf)
+        if stopSeq then
+            nCur += 1
+            nGen += 1
+            reason = FINISH_STOP_SEQUENCE
+            exit while
+        end if
         if stopNow then
             nCur += 1
             nGen += 1
@@ -990,12 +1004,20 @@ private function LlamaChat.generate(byref settings as const SamplerSettings, byv
         dim pbuf as zstring ptr = callocate(512)
         if pbuf = 0 then exit while
         dim stopNow as boolean = false
+        dim stopSeq as boolean = false
         dim plen as long = llama_token_to_piece(_vocab, tok, pbuf, 512, 0, true)
         if plen > 0 then
             dim piece as string = left(*pbuf, plen)
             if asciiOnly then piece = filter_ascii(piece)
             outText += piece
-            if onToken <> 0 then
+            if len(settings.stopOn) > 0 then
+                dim stopPos as long = instr(outText, settings.stopOn)
+                if stopPos > 0 then
+                    outText = left(outText, stopPos - 1)
+                    stopSeq = true
+                end if
+            end if
+            if stopSeq = false andalso onToken <> 0 then
                 if onToken(strptr(piece), userData) = false then stopNow = true
             end if
         end if
@@ -1026,6 +1048,7 @@ private function LlamaChat.generate(byref settings as const SamplerSettings, byv
         end if
         nCur += 1
         nGen += 1
+        if stopSeq then exit while
         if stopNow then exit while
     wend
 
