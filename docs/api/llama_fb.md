@@ -1,7 +1,7 @@
 # FreeBASIC documentation
 
 **Project:** llama_fb  
-**Generated:** 12-09-2026 15:22:39 by fbdoc 1.1.0  
+**Generated:** 12-09-2026 15:37:40 by fbdoc 1.1.0  
 **Parts:** 14 | **Members:** 175
 
 ## Contents
@@ -1743,7 +1743,7 @@ Result contract: a result beginning with "Error:" means a dispatch failure occur
 
 **Returns** `string` &mdash; The handler result, or an error string beginning with "Error:" on dispatch failure.
 
-<sub>inc/llama_fb.bi:1095</sub>
+<sub>inc/llama_fb.bi:1102</sub>
 
 ### runTools
 
@@ -1767,7 +1767,7 @@ Parses the latest assistant reply in the chat. When it is a tool call, the call 
 
 **Returns** `string` &mdash; The final assistant reply text.
 
-<sub>inc/llama_fb.bi:1111</sub>
+<sub>inc/llama_fb.bi:1118</sub>
 
 ### lastToolCallCount
 
@@ -1779,7 +1779,7 @@ Returns the number of tool invocations performed by the last runTools() call.
 
 **Returns** `long` &mdash; The tool call count from the most recent runTools() execution.
 
-<sub>inc/llama_fb.bi:1115</sub>
+<sub>inc/llama_fb.bi:1122</sub>
 
 ### ensureCap
 
@@ -1795,7 +1795,7 @@ Ensures the tool definition array can hold the requested number of tools.
 
 **Returns** `boolean` &mdash; True on success, false when capacity could not be ensured.
 
-<sub>inc/llama_fb.bi:1132</sub>
+<sub>inc/llama_fb.bi:1139</sub>
 
 ### constructor
 
@@ -1809,7 +1809,7 @@ Non-copyable: owns the tool definitions array.
 |---|---|---|---|---|
 | `` | `const LlamaTools` | byref |  |  |
 
-<sub>inc/llama_fb.bi:1135</sub>
+<sub>inc/llama_fb.bi:1142</sub>
 
 ### let
 
@@ -1823,7 +1823,7 @@ Non-copyable assignment operator.
 |---|---|---|---|---|
 | `` | `const LlamaTools` | byref |  |  |
 
-<sub>inc/llama_fb.bi:1137</sub>
+<sub>inc/llama_fb.bi:1144</sub>
 
 ### Fields and constants
 

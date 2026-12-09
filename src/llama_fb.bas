@@ -1936,6 +1936,69 @@ public function LlamaTools.systemPromptSection() as string
     return s
 end function
 
+private function is_json_number(byref s as const string) as boolean
+    dim n as integer = len(s)
+    if n = 0 then return false
+
+    dim i as integer = 1
+    dim c as integer = asc(mid(s, i, 1))
+    if c = 45 then
+        i += 1
+        if i > n then return false
+        c = asc(mid(s, i, 1))
+    end if
+
+    if c = 48 then
+        i += 1
+    elseif c >= 49 and c <= 57 then
+        i += 1
+        while i <= n
+            c = asc(mid(s, i, 1))
+            if c < 48 orelse c > 57 then exit while
+            i += 1
+        wend
+    else
+        return false
+    end if
+
+    if i <= n then
+        c = asc(mid(s, i, 1))
+        if c = 46 then
+            i += 1
+            if i > n then return false
+            c = asc(mid(s, i, 1))
+            if c < 48 orelse c > 57 then return false
+            while i <= n
+                c = asc(mid(s, i, 1))
+                if c < 48 orelse c > 57 then exit while
+                i += 1
+            wend
+        end if
+    end if
+
+    if i <= n then
+        c = asc(mid(s, i, 1))
+        if c = 101 orelse c = 69 then
+            i += 1
+            if i > n then return false
+            c = asc(mid(s, i, 1))
+            if c = 43 orelse c = 45 then
+                i += 1
+                if i > n then return false
+                c = asc(mid(s, i, 1))
+            end if
+            if c < 48 orelse c > 57 then return false
+            while i <= n
+                c = asc(mid(s, i, 1))
+                if c < 48 orelse c > 57 then exit while
+                i += 1
+            wend
+        end if
+    end if
+
+    return (i = n + 1)
+end function
+
 public function LlamaTools.parseToolCall(byref modelOutput as const string) as LlamaToolCall
     dim r as LlamaToolCall
     r.ok = false
@@ -1997,7 +2060,6 @@ public function LlamaTools.parseToolCall(byref modelOutput as const string) as L
                     pVal = trim_ws(pVal)
 
                     '' Try to detect JSON number/bool/null; otherwise string.
-                    dim isNum as boolean = true
                     dim isBoolNull as boolean = false
                     dim lowVal as string = lcase(pVal)
                     if lowVal = "true" then
@@ -2011,20 +2073,7 @@ public function LlamaTools.parseToolCall(byref modelOutput as const string) as L
                         isBoolNull = true
                     end if
                     if isBoolNull = false then
-                        if len(pVal) = 0 then
-                            isNum = false
-                        else
-                            for ci as integer = 1 to len(pVal)
-                                dim ch as integer = asc(mid(pVal, ci, 1))
-                                if (ch >= 48 and ch <= 57) orelse ch = 45 orelse ch = 46 then
-                                    '' ok
-                                else
-                                    isNum = false
-                                    exit for
-                                end if
-                            next
-                        end if
-                        if isNum then
+                        if is_json_number(pVal) then
                             argsObj->addChild(pName, new json.JSONvalue(val(pVal)))
                         else
                             argsObj->addChild(pName, new json.JSONvalue(pVal))

@@ -1073,8 +1073,15 @@ namespace llama_fb
             ''
             '' Tries the tag format first (<tool_call> / <function=name> / parameter
             '' blocks) and falls back to a JSON object with name and arguments fields.
-            '' Returns a LlamaToolCall with ok set to false when no call can be parsed.
-            '' Parsing does not consult tool registrations, so it can be called without an instance.
+            '' In the tag format, a parameter value becomes a JSON number only when the
+            '' whole value is a valid JSON number (optional leading '-', integer part that
+            '' is 0 or a non-zero digit followed by digits, optional fraction, optional
+            '' exponent). Every other value, including empty values and values like
+            '' "007", "2024-01-01", "1.2.3", "3.", and ".5", stays a string exactly as
+            '' written. "true", "false", and "null" are recognized case-insensitively.
+            '' JSON-shaped calls are accepted as a fallback and parsed through the JSON
+            '' parser. Parsing does not consult tool registrations, so it can be called
+            '' without an instance.
             '' @param modelOutput Raw model output text to inspect.
             '' @return The parsed tool call result.
             declare static function parseToolCall(byref modelOutput as const string) as LlamaToolCall
