@@ -114,7 +114,7 @@ sub llm_init()
     g_settings.temp = 0.8
     g_settings.penaltyPresent = 1.5
     if noGrammar = 0 then
-        g_settings.grammarStr = strptr(g_grammar_str)
+        g_settings.grammarStr = g_grammar_str
     end if
 end sub
 

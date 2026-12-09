@@ -1,7 +1,7 @@
 # FreeBASIC documentation
 
 **Project:** llama_fb  
-**Generated:** 12-09-2026 12:12:11 by fbdoc 1.1.0  
+**Generated:** 12-09-2026 12:40:34 by fbdoc 1.1.0  
 **Parts:** 13 | **Members:** 162
 
 ## Contents
@@ -146,8 +146,8 @@ Factory values (from source): - general() (Raon card, general row): temp 0.1, to
 | `penaltyPresent` | `single` | variable | Presence penalty applied to tokens that already appeared. |
 | `seedMode` | `SeedPolicy` | variable | Seed selection policy. |
 | `seed` | `ulong` | variable | Seed value used only when seedMode is SEED_FIXED. |
-| `grammarStr` | `zstring ptr` | variable | GBNF grammar string, or null/empty to disable grammar constraints. |
-| `grammarRoot` | `zstring ptr` | variable | Grammar root rule name. |
+| `grammarStr` | `string` | variable | GBNF grammar text, empty to disable grammar constraints. |
+| `grammarRoot` | `string` | variable | Grammar root rule name, empty meaning "root". |
 | `static` | `SamplerSettings` | variable | Returns the Raon card general-purpose preset. |
 | `static` | `SamplerSettings` | variable | Returns the Raon card tool-use (agentic) preset. |
 | `static` | `SamplerSettings` | variable | Returns a neutral baseline preset for custom tuning. |

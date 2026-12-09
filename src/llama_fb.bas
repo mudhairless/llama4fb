@@ -221,8 +221,8 @@ public function SamplerSettings.custom() as SamplerSettings
     s.penaltyPresent = 0.0
     s.seedMode = SEED_VARYING
     s.seed = LLAMA_DEFAULT_SEED
-    s.grammarStr = 0
-    s.grammarRoot = 0
+    s.grammarStr = ""
+    s.grammarRoot = ""
     return s
 end function
 
@@ -262,17 +262,12 @@ private function build_sampler_chain(byval vocab as const llama_vocab ptr, byref
     if smp = 0 then return 0
 
     '' Grammar first (if provided).
-    if settings.grammarStr <> 0 then
-        if len(*settings.grammarStr) > 0 then
-            dim root as zstring ptr = settings.grammarRoot
-            dim rootDef as zstring * 8
-            rootDef = "root"
-            if root = 0 then root = @rootDef
-            if len(*root) = 0 then root = @rootDef
-            dim gs as llama_sampler ptr = llama_sampler_init_grammar(vocab, settings.grammarStr, root)
-            if gs <> 0 then
-                llama_sampler_chain_add(smp, gs)
-            end if
+    if len(settings.grammarStr) > 0 then
+        dim rootName as string = settings.grammarRoot
+        if len(rootName) = 0 then rootName = "root"
+        dim gs as llama_sampler ptr = llama_sampler_init_grammar(vocab, strptr(settings.grammarStr), strptr(rootName))
+        if gs <> 0 then
+            llama_sampler_chain_add(smp, gs)
         end if
     end if
 

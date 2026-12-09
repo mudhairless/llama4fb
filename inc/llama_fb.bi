@@ -118,10 +118,10 @@ namespace llama_fb
         seedMode as SeedPolicy
         '' Seed value used only when seedMode is SEED_FIXED.
         seed as ulong
-        '' GBNF grammar string, or null/empty to disable grammar constraints.
-        grammarStr as zstring ptr
-        '' Grammar root rule name. Defaults to "root" when a grammar is set.
-        grammarRoot as zstring ptr
+        '' GBNF grammar text, empty to disable grammar constraints.
+        grammarStr as string
+        '' Grammar root rule name, empty meaning "root".
+        grammarRoot as string
 
         '' Returns the Raon card general-purpose preset.
         ''
