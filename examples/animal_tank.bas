@@ -111,6 +111,7 @@ function generate_reply(sysPrompt as string, usrPrompt as string) as string
     settings.seedMode = llama_fb.SEED_FIXED
     settings.seed = 42
     settings.temp = g_temp
+    settings.stopOn = !"\n"
 
     dim outText as string = ""
     if g_ctx->ask(fullSys, usrPrompt, settings, 120, false, outText) = false then
@@ -138,8 +139,6 @@ function generate_reply(sysPrompt as string, usrPrompt as string) as string
             filtered = ""
         end if
     end if
-    dim nl as integer = instr(filtered, chr(10))
-    if nl > 0 then filtered = left(filtered, nl-1)
     return trim(filtered)
 end function
 
