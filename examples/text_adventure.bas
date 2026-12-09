@@ -282,8 +282,7 @@ function parse_tool_call(reply as string) as ParsedCall
     res.nArgs = 0
     res.norm = ""
 
-    dim tools as llama_fb.LlamaTools
-    dim tc as llama_fb.LlamaToolCall = tools.parseToolCall(reply)
+    dim tc as llama_fb.LlamaToolCall = llama_fb.LlamaTools.parseToolCall(reply)
     if tc.ok = false then return res
 
     dim fname as string = trimWS(tc.name)

@@ -363,16 +363,6 @@ namespace llama_fb
             declare operator let(byref as const LlamaContextObj)
     end type
 
-    '' Allocates and initializes a heap-owned one-shot context for a model.
-    ''
-    '' The caller must delete the returned context. On failure returns null; the
-    '' model's lastError() contains the reason.
-    '' @param model A loaded model to create the context from.
-    '' @param nCtx Context size in tokens.
-    '' @param nBatch Batch size used for prompt decoding.
-    '' @return A new LlamaContext pointer, or null on failure.
-    declare function createContext(byref model as LlamaModel, byval nCtx as long = 2048, byval nBatch as long = 512) as LlamaContext ptr
-
     '' ---- chat (continuing context) ----
 
     '' Maintains a continuing multi-turn chat over one llama_context.
@@ -960,9 +950,10 @@ namespace llama_fb
             '' Tries the tag format first (<tool_call> / <function=name> / parameter
             '' blocks) and falls back to a JSON object with name and arguments fields.
             '' Returns a LlamaToolCall with ok set to false when no call can be parsed.
+            '' Parsing does not consult tool registrations, so it can be called without an instance.
             '' @param modelOutput Raw model output text to inspect.
             '' @return The parsed tool call result.
-            declare function parseToolCall(byref modelOutput as const string) as LlamaToolCall
+            declare static function parseToolCall(byref modelOutput as const string) as LlamaToolCall
 
             '' Dispatches a parsed tool call to the matching registered handler.
             ''

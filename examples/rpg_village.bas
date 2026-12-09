@@ -47,22 +47,7 @@ sub log_msg(msg as string)
     close #f
 end sub
 
-sub ensure_model()
-    dim modelPath as string = "models/raon-1-nano-Q4_K_M.gguf"
-    if dir("models") = "" then mkdir "models"
-    if dir(modelPath) = "" then
-        print "Model not found. Downloading (~2GB). This may take a while..."
-        shell "curl -L -o " & modelPath & " https://huggingface.co/KRAFTON/Raon-1-nano-gguf/resolve/main/raon-1-nano-Q4_K_M.gguf"
-        if dir(modelPath) = "" then
-            print "Download failed."
-            sleep
-            end
-        end if
-    end if
-end sub
-
 sub llm_init()
-    ensure_model()
     g_model = new llama_fb.LlamaModel()
     if g_model->loadDefault() = false then
         print "Failed to load model: " & g_model->lastError()

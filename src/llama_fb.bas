@@ -598,10 +598,6 @@ public function LlamaContext.askStream(byref systemPrompt as const string, byref
     return true
 end function
 
-public function createContext(byref model as LlamaModel, byval nCtx as long = 2048, byval nBatch as long = 512) as LlamaContext ptr
-    return model.createContext(nCtx, nBatch)
-end function
-
 '' ------------------------------------------------------------
 '' LlamaChat
 '' ------------------------------------------------------------
@@ -1864,7 +1860,7 @@ public function LlamaTools.runTools(byref chat as LlamaChat, byref settings as c
     end if
 
     while rounds < maxRounds
-        dim tc as LlamaToolCall = this.parseToolCall(lastReply)
+        dim tc as LlamaToolCall = LlamaTools.parseToolCall(lastReply)
         if tc.ok = false then
             '' Not a tool call - final answer.
             return lastReply
