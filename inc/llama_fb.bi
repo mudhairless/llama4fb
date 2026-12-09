@@ -464,18 +464,21 @@ namespace llama_fb
     '' One LlamaContext is kept for the whole conversation. The full transcript is
     '' held internally and re-decoded as needed. The context fills honestly: when
     '' there is not enough budget for the next turn, say() rolls back the undecoded
-    '' user message, sets status() to CHAT_FULL, and returns CHAT_FULL instead of
-    '' overflowing the context. The chat remains usable after a CHAT_FULL refusal.
+    '' user message (keeping the seeded system message), sets status() to CHAT_FULL,
+    '' and returns CHAT_FULL instead of overflowing the context. The chat remains
+    '' usable after a CHAT_FULL refusal.
     ''
     '' CHAT_FAILED is terminal. After a mid-generation or mid-decode failure the KV
     '' cache, token history, and transcript may no longer agree, so further say()
     '' calls return CHAT_FAILED without touching the context. Call init() again to
     '' recover.
     ''
-    '' The budget model reserves reserveTokens of free context for generation headroom.
+    '' The budget model holds back generation headroom. For each call the effective
+    '' space held back is the larger of reserveTokens and that call's maxTokens, so
+    '' generation cannot run past the context when maxTokens exceeds the reserve.
     '' tokensUsed() reports tokens currently in the KV cache, and tokensFree() reports
     '' remaining capacity. A turn is refused with CHAT_FULL when the prompt delta plus
-    '' the reserve would exceed the remaining context.
+    '' the held-back space would exceed the remaining context.
     ''
     '' saveSession() and loadSession() persist the KV state and token history to a
     '' llama.cpp session file. The in-memory transcript is not saved or restored.
@@ -501,7 +504,7 @@ namespace llama_fb
             '' @param systemPrompt System instruction that anchors the conversation.
             '' @param ctxSize Context size in tokens.
             '' @param nBatch Batch size used for prompt decoding.
-            '' @param reserveTokens Tokens reserved as generation headroom in the budget check.
+            '' @param reserveTokens Minimum generation headroom held back in the budget check; a call's maxTokens raises the effective hold-back when it is larger.
             '' @return True on success, false on failure.
             declare function init(byref model as LlamaModel, byref systemPrompt as const string, byval ctxSize as long = 8192, byval nBatch as long = 512, byval reserveTokens as long = 256) as boolean
 
@@ -510,9 +513,10 @@ namespace llama_fb
             '' Appends the user message to the transcript, decodes the new delta, and
             '' generates a reply. On success appends the assistant reply, writes it to
             '' outText, and returns CHAT_OK. If the context budget is exhausted, rolls back
-            '' the undecoded user message so the transcript contains only turns the context
-            '' has seen, sets outText to an empty string, and returns CHAT_FULL; the chat
-            '' remains usable for a later in-budget turn. On error writes any partial text
+            '' the undecoded user message (keeping the seeded system message) so the
+            '' transcript contains only turns the context has seen, sets outText to an
+            '' empty string, and returns CHAT_FULL; the chat remains usable for a later
+            '' in-budget turn. On error writes any partial text
             '' to outText and returns CHAT_FAILED; inspect lastError().
             ''
             '' CHAT_FAILED is terminal: after a mid-generation or mid-decode failure the
@@ -521,7 +525,7 @@ namespace llama_fb
             '' recover.
             '' @param userText User message to append to the conversation.
             '' @param settings Sampling and grammar settings for generation.
-            '' @param maxTokens Maximum number of tokens to generate.
+            '' @param maxTokens Maximum number of tokens to generate. The budget check holds back the larger of this value and reserveTokens.
             '' @param asciiOnly When true, non-ASCII characters are filtered from output.
             '' @param outText Receives the assistant reply text (partial on failure).
             '' @return A ChatStatus value describing the turn outcome.
@@ -538,7 +542,7 @@ namespace llama_fb
             '' remains usable. CHAT_FAILED is terminal; call init() again to recover.
             '' @param userText User message to append to the conversation.
             '' @param settings Sampling and grammar settings for generation.
-            '' @param maxTokens Maximum number of tokens to generate.
+            '' @param maxTokens Maximum number of tokens to generate. The budget check holds back the larger of this value and reserveTokens.
             '' @param asciiOnly When true, non-ASCII characters are filtered from output.
             '' @param onToken Callback invoked for each generated text piece, or 0 for none. Return true to continue, false to stop.
             '' @param userData Caller pointer forwarded to onToken.
@@ -564,7 +568,7 @@ namespace llama_fb
             declare function tokensFree() as long
 
             '' Returns the generation reserve configured for this chat.
-            '' @return The reserve token count used by the budget check.
+            '' @return The reserve token count used as the minimum hold-back by the budget check.
             declare function reserve() as long
 
             '' Saves the KV state and token history to a llama.cpp session file.
@@ -630,9 +634,10 @@ namespace llama_fb
             '' generation; stopping is not an error. On a callback stop the partial reply
             '' is finalized like a completed reply (transcript and KV state stay consistent)
             '' and the call returns CHAT_OK with the partial text in outText. If the context
-            '' budget is exhausted, rolls back undecoded transcript messages so the
-            '' transcript contains only turns the context has seen, sets outText to an empty
-            '' string, and returns CHAT_FULL. On error writes any partial text to outText,
+            '' budget is exhausted, rolls back undecoded transcript messages (keeping the
+            '' seeded system message) so the transcript contains only turns the context has
+            '' seen, sets outText to an empty string, and returns CHAT_FULL. On error writes
+            '' any partial text to outText,
             '' sets lastError(), and returns CHAT_FAILED.
             ''
             '' CHAT_FAILED is terminal: after a mid-generation or mid-decode failure the
@@ -640,7 +645,7 @@ namespace llama_fb
             '' calls return CHAT_FAILED without touching the context. Call init() again to
             '' recover.
             '' @param settings Sampling and grammar settings for generation.
-            '' @param maxTokens Maximum number of tokens to generate.
+            '' @param maxTokens Maximum number of tokens to generate. The budget check holds back the larger of this value and reserveTokens.
             '' @param asciiOnly When true, non-ASCII characters are filtered from output.
             '' @param onToken Callback invoked for each generated text piece, or 0 for none. Return true to continue, false to stop.
             '' @param userData Caller pointer forwarded to onToken.

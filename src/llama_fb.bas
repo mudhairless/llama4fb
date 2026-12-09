@@ -1147,13 +1147,20 @@ public function LlamaChat.generateAssistantReply(byref settings as const Sampler
         return _status
     end if
 
-    '' Budget check: prompt delta + reserve must fit.
-    dim need as long = nDelta + _reserve
+    '' Budget check: prompt delta + held-back space must fit. Generation can use
+    '' up to maxTokens, so the effective hold-back is the larger of the reserve
+    '' and this call's maxTokens.
+    dim holdBack as long = _reserve
+    if maxTokens > holdBack then holdBack = maxTokens
+    dim need as long = nDelta + holdBack
     if need > (_nCtx - _nPast) then
         deallocate(deltaToks)
         '' Roll back undecoded transcript messages so the transcript only contains
-        '' turns the context has seen. The chat remains usable.
-        _msgCount = _decodedMsgCount
+        '' turns the context has seen. The chat remains usable. Never drop the
+        '' seeded system message: before the first decode it is the only row.
+        dim rollbackTo as long = _decodedMsgCount
+        if rollbackTo < 1 andalso _msgCount > 0 then rollbackTo = 1
+        _msgCount = rollbackTo
         _err = "Chat context budget exhausted"
         _status = CHAT_FULL
         outText = ""
