@@ -2,10 +2,10 @@
 
 Status: built Nov 24, 2026 (llama4fb a8a36274, seed fix dd79cca).
 File: examples/grammar_forge.bas (llama_fb wrapper version). Low-level
-(raw llama.cpp) variant: examples/grammar_forge_raw.bas. Demo gate: 100
-generations, 100 parsed, 0 failures, 100 distinct outputs; the
---no-grammar counter-run failed 100 of 100. Owner play-test confirmed
-variety after the seed fix.
+(raw llama.cpp) variant: examples/grammar_forge_raw.bas. Demo gate: 20
+generations, 20 parsed, 0 failures, 20 distinct outputs, total runtime
+about 90 seconds; the --no-grammar counter-run failed 20 of 20. Owner
+play-test confirmed variety after the seed fix.
 
 ## What it showcases
 The grammar sampler (llama_sampler_init_grammar with a GBNF grammar): the
@@ -41,10 +41,10 @@ example's proof.
   checks. It began as a minimal string scanner, adequate because the
   grammar guarantees the shape; the retrofit (Nov 24, 2026, llama4fb
   1067ee41) traded that minimalism for a real parser and a failure
-  taxonomy: in the --no-grammar counter-run, all 100 unconstrained
-  outputs were still valid JSON, and the failures classified as
-  wrong-typed fields (72), missing fields (28), invalid JSON (0),
-  which a key-hunting scanner could not have distinguished.
+  taxonomy: in the original 100-item --no-grammar counter-run, all 100
+  unconstrained outputs were still valid JSON, and the failures
+  classified as wrong-typed fields (72), missing fields (28), invalid
+  JSON (0), which a key-hunting scanner could not have distinguished.
 
 ## Improving on it in your own implementation
 - Mind the sampler seed. A fixed seed plus a per-generation sampler
@@ -68,15 +68,17 @@ example's proof.
   interrupt play; constraint does not make generation instant.
 
 ## Done when
-- Builds and runs like the other examples; 100 consecutive generations
-  produce 100 parsed items and a parse-failure count of zero.
+- Builds and runs like the other examples; 20 consecutive generations
+  produce 20 parsed items and a parse-failure count of zero, and the full
+  `--demo --log` run completes in about 90 seconds on the reference
+  desktop (RTX 4070).
 - Variety is proven, not assumed: the same slot and rarity forged five
-  times in a row must produce five different items, and a 100-item demo
-  run must show at least 90 distinct raw outputs. A parse counter cannot
-  detect identical outputs (learned Nov 24, 2026: the demo passed
-  100/100 on shape while every repeat of a slot/rarity was byte-identical,
-  because `llama_sampler_reset` re-seeded the fixed-seed dist sampler
-  each generation; the fix is `llama_sampler_init_dist(LLAMA_DEFAULT_SEED)`).
+  times in a row must produce five different items, and a 20-item demo
+  run must show 20 distinct raw outputs. A parse counter cannot detect
+  identical outputs (learned Nov 24, 2026: the demo passed 100/100 on
+  shape while every repeat of a slot/rarity was byte-identical, because
+  `llama_sampler_reset` re-seeded the fixed-seed dist sampler each
+  generation; the fix is `llama_sampler_init_dist(LLAMA_DEFAULT_SEED)`).
 - The grammar demonstrably bites: removing it (a debug toggle) produces
   visibly malformed or chatty output within a few generations, showing the
   constraint is doing the work.

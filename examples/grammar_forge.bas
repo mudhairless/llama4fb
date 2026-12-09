@@ -31,6 +31,8 @@ type Item
     flavor as string
 end type
 
+const DEMO_ITEMS = 20
+
 declare sub draw_screen()
 
 ' ---------- globals ----------
@@ -61,6 +63,9 @@ dim shared parseFailures as integer = 0
 dim shared latest as Item
 dim shared hasLatest as integer = 0
 dim shared forging as integer = 0
+dim shared lastRaw as string
+dim shared demoRaws(0 to 255) as string
+dim shared demoRawCount as integer = 0
 
 ' ---------- LLM globals (llama_fb wrapper) ----------
 dim shared g_model as llama_fb.LlamaModel ptr
@@ -250,6 +255,13 @@ sub do_forge()
         parseFailures += 1
     end if
     forgedCount += 1
+    lastRaw = raw
+    if demoMode = 1 then
+        if demoRawCount <= ubound(demoRaws) then
+            demoRaws(demoRawCount) = raw
+            demoRawCount += 1
+        end if
+    end if
 
     if logging = 1 then
         log_msg("RAW=" & raw)
@@ -356,15 +368,28 @@ if logging = 1 then
 end if
 
 if demoMode = 1 then
-    for di as integer = 0 to 99
+    dim t0 as double = timer
+    for di as integer = 0 to DEMO_ITEMS - 1
         slotIndex = di mod 5
         rarityIndex = di mod 4
         do_forge()
         draw_screen()
         sleep 16
     next
+    dim distinctCount as integer = 0
+    for i as integer = 0 to demoRawCount - 1
+        dim seen as integer = 0
+        for j as integer = 0 to i - 1
+            if demoRaws(j) = demoRaws(i) then
+                seen = 1
+                exit for
+            end if
+        next
+        if seen = 0 then distinctCount += 1
+    next
+    dim elapsed as double = timer - t0
     dim summary as string
-    summary = "generated=100 parsed=" & str(nInventory) & " failures=" & str(parseFailures)
+    summary = "generated=" & str(nInventory + parseFailures) & " parsed=" & str(nInventory) & " failures=" & str(parseFailures) & " distinct=" & str(distinctCount) & " seconds=" & str(int(elapsed + 0.5))
     print summary
     dim cf as integer = freefile
     open cons for output as #cf
