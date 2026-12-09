@@ -66,6 +66,18 @@ namespace llama_fb
         CHAT_FAILED = 2
     end enum
 
+    '' Reason the most recent LlamaContext ask() or askStream() call ended.
+    enum FinishReason
+        '' No successful generation yet, or the last call failed.
+        FINISH_NONE = 0
+        '' The model emitted its end-of-generation token.
+        FINISH_EOS = 1
+        '' The token cap ended generation.
+        FINISH_MAX_TOKENS = 2
+        '' The streaming callback returned false to stop generation.
+        FINISH_STOPPED = 3
+    end enum
+
     '' Selects the embedding model profile and its prompt/pooling conventions.
     enum EmbedProfileKind
         '' Qwen3 embedding profile (default). Uses last-token pooling, no special
@@ -290,7 +302,8 @@ namespace llama_fb
             '' the prompt token count, maxTokens, and context size, and leaves outText
             '' empty. On success returns true and writes the reply to outText. On
             '' failure returns false, sets lastError(), and writes any partial text
-            '' produced before the failure to outText.
+            '' produced before the failure to outText. The finish reason for the call
+            '' can be read with finishReason().
             '' @param systemPrompt System instruction for the turn.
             '' @param userPrompt User message for the turn.
             '' @param settings Sampling and grammar settings for generation.
@@ -310,7 +323,7 @@ namespace llama_fb
             '' to stop generation; stopping is not an error and returns true with the
             '' text accumulated so far in outText. On failure returns false, sets
             '' lastError(), and writes any partial text produced before the failure to
-            '' outText.
+            '' outText. The finish reason for the call can be read with finishReason().
             '' @param systemPrompt System instruction for the turn.
             '' @param userPrompt User message for the turn.
             '' @param settings Sampling and grammar settings for generation.
@@ -341,6 +354,14 @@ namespace llama_fb
             '' Returns the number of prompt tokens decoded for the last ask() call.
             '' @return Prompt token count from the most recent generation.
             declare function tokensUsed() as long
+
+            '' Returns the reason the most recent ask() or askStream() call ended.
+            ''
+            '' Resets to FINISH_NONE at the start of every ask()/askStream() call, so a
+            '' failed call leaves it at FINISH_NONE. After a successful call it reports
+            '' FINISH_EOS, FINISH_MAX_TOKENS, or FINISH_STOPPED.
+            '' @return The finish reason for the most recent call.
+            declare function finishReason() as llama_fb.FinishReason
 
             '' Returns the underlying llama_context handle.
             ''
@@ -374,6 +395,8 @@ namespace llama_fb
             _err as string
             '' Prompt token count from the last ask() call.
             _tokensUsed as long
+            '' Finish reason for the most recent ask()/askStream() call.
+            _finish as llama_fb.FinishReason
             '' Configured context size.
             _nCtx as long
             '' Configured batch size.

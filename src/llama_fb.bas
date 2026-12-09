@@ -390,6 +390,7 @@ public constructor LlamaContext()
     _vocab = 0
     _err = ""
     _tokensUsed = 0
+    _finish = FINISH_NONE
     _nCtx = 2048
     _nBatch = 512
 end constructor
@@ -443,6 +444,10 @@ end function
 
 public function LlamaContext.tokensUsed() as long
     return _tokensUsed
+end function
+
+public function LlamaContext.finishReason() as llama_fb.FinishReason
+    return _finish
 end function
 
 public property LlamaContext.handle() as llama_context ptr
@@ -532,6 +537,7 @@ end function
 
 public function LlamaContext.askStream(byref systemPrompt as const string, byref userPrompt as const string, byref settings as const SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0, byref outText as string) as boolean
     outText = ""
+    _finish = FINISH_NONE
     if _ctx = 0 orelse _model = 0 orelse _vocab = 0 then
         _err = "Context is not initialized"
         return false
@@ -583,11 +589,15 @@ public function LlamaContext.askStream(byref systemPrompt as const string, byref
     dim result as string = ""
     dim nCur as long = nTok
     dim nGen as long = 0
+    dim reason as llama_fb.FinishReason = FINISH_NONE
     _tokensUsed = nTok
 
     while nGen < maxTokens
         dim tok as llama_token = llama_sampler_sample(smp, _ctx, -1)
-        if llama_token_is_eog(_vocab, tok) then exit while
+        if llama_token_is_eog(_vocab, tok) then
+            reason = FINISH_EOS
+            exit while
+        end if
 
         dim pbuf as zstring ptr = callocate(512)
         if pbuf = 0 then exit while
@@ -605,6 +615,7 @@ public function LlamaContext.askStream(byref systemPrompt as const string, byref
         if stopNow then
             nCur += 1
             nGen += 1
+            reason = FINISH_STOPPED
             exit while
         end if
 
@@ -637,7 +648,12 @@ public function LlamaContext.askStream(byref systemPrompt as const string, byref
         nGen += 1
     wend
 
+    if reason = FINISH_NONE andalso nGen >= maxTokens then
+        reason = FINISH_MAX_TOKENS
+    end if
+
     _tokensUsed = nCur
+    _finish = reason
     llama_sampler_free(smp)
     _err = ""
     outText = result
