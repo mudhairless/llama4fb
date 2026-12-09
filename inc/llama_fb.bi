@@ -135,6 +135,18 @@ namespace llama_fb
         '' Grammar root rule name, empty meaning "root".
         grammarRoot as string
 
+        '' Loads GBNF grammar text from a file into this settings record.
+        ''
+        '' On success reads the whole file into grammarStr and sets grammarRoot to
+        '' rootName (an empty rootName keeps the default-root behavior, meaning "root").
+        '' On any failure (missing, unreadable, or empty file) returns false and leaves
+        '' grammarStr and grammarRoot exactly as they were, so a failed load never
+        '' clobbers a working configuration.
+        '' @param path Path to a .gbnf grammar file.
+        '' @param rootName Grammar root rule name; empty means "root".
+        '' @return True on success, false on failure.
+        declare function loadGrammarFile(byref path as const string, byref rootName as const string = "") as boolean
+
         '' Returns the Raon card general-purpose preset.
         ''
         '' Values: topK 40, topP 0.9, topPMinKeep 1, temp 0.1, penaltyLastN 64,

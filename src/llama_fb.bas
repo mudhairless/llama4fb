@@ -256,6 +256,35 @@ public function SamplerSettings.agentic() as SamplerSettings
     return s
 end function
 
+public function SamplerSettings.loadGrammarFile(byref path as const string, byref rootName as const string = "") as boolean
+    dim f as integer = freefile()
+    if open(path for binary access read as #f) <> 0 then
+        return false
+    end if
+
+    dim sz as longint = lof(f)
+    if sz <= 0 then
+        close #f
+        return false
+    end if
+
+    dim content as string = space(cint(sz))
+    dim got as uinteger = 0
+    dim res as integer = get(#f, 1, content, , got)
+    close #f
+
+    if res <> 0 then
+        return false
+    end if
+    if got <> cuint(sz) then
+        return false
+    end if
+
+    grammarStr = content
+    grammarRoot = rootName
+    return true
+end function
+
 private function build_sampler_chain(byval vocab as const llama_vocab ptr, byref settings as const SamplerSettings) as llama_sampler ptr
     dim sparams as llama_sampler_chain_params = llama_sampler_chain_default_params()
     dim smp as llama_sampler ptr = llama_sampler_chain_init(sparams)
