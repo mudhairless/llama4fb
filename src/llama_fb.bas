@@ -351,6 +351,21 @@ public property LlamaModel.embeddingSize() as long
     return llama_model_n_embd(_model)
 end property
 
+public function LlamaModel.tokenCount(byref text as const string, byval addSpecial as boolean = true) as long
+    if _model = 0 orelse _vocab = 0 then
+        _err = "Model is not loaded"
+        return -1
+    end if
+    dim nTok as long = llama_tokenize(_vocab, strptr(text), len(text), 0, 0, addSpecial, true)
+    if nTok < 0 then nTok = -nTok
+    if nTok < 0 then
+        _err = "Tokenization failed"
+        return -1
+    end if
+    _err = ""
+    return nTok
+end function
+
 public function LlamaModel.createContext(byval nCtx as long = 2048, byval nBatch as long = 512) as LlamaContext ptr
     dim c as LlamaContext ptr = new LlamaContext()
     if c = 0 then
@@ -442,6 +457,28 @@ public property LlamaContext.vocab() as const llama_vocab ptr
     return _vocab
 end property
 
+private function LlamaContext.buildAskPrompt(byref systemPrompt as const string, byref userPrompt as const string) as string
+    dim prompt as string
+    prompt = "<|im_start|>system" + chr(10) + systemPrompt + chr(10) + "<|im_end|>" + chr(10)
+    prompt += "<|im_start|>user" + chr(10) + userPrompt + chr(10) + "<|im_end|>" + chr(10)
+    prompt += "<|im_start|>assistant" + chr(10) + "<think></think>" + chr(10) + chr(10)
+    return prompt
+end function
+
+private function LlamaContext.countPromptTokens(byref prompt as const string) as long
+    if _ctx = 0 orelse _model = 0 orelse _vocab = 0 then
+        _err = "Context is not initialized"
+        return -1
+    end if
+    dim nTok as long = llama_tokenize(_vocab, strptr(prompt), len(prompt), 0, 0, true, true)
+    if nTok < 0 then nTok = -nTok
+    if nTok < 0 then
+        _err = "Tokenization failed"
+        return -1
+    end if
+    return nTok
+end function
+
 private function LlamaContext.decodePrompt(byval toks as llama_token ptr, byval nTok as long) as boolean
     if nTok <= 0 then return true
     '' Decode in chunks of _nBatch.
@@ -485,6 +522,14 @@ public function LlamaContext.ask(byref systemPrompt as const string, byref userP
     return this.askStream(systemPrompt, userPrompt, settings, maxTokens, asciiOnly, 0, 0, outText)
 end function
 
+public function LlamaContext.promptTokenCount(byref systemPrompt as const string, byref userPrompt as const string) as long
+    dim prompt as string = this.buildAskPrompt(systemPrompt, userPrompt)
+    dim nTok as long = this.countPromptTokens(prompt)
+    if nTok < 0 then return -1
+    _err = ""
+    return nTok
+end function
+
 public function LlamaContext.askStream(byref systemPrompt as const string, byref userPrompt as const string, byref settings as const SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0, byref outText as string) as boolean
     outText = ""
     if _ctx = 0 orelse _model = 0 orelse _vocab = 0 then
@@ -498,34 +543,22 @@ public function LlamaContext.askStream(byref systemPrompt as const string, byref
 
     llama_memory_clear(llama_get_memory(_ctx), true)
 
-    dim prompt as string
-    prompt = "<|im_start|>system" + chr(10) + systemPrompt + chr(10) + "<|im_end|>" + chr(10)
-    prompt += "<|im_start|>user" + chr(10) + userPrompt + chr(10) + "<|im_end|>" + chr(10)
-    prompt += "<|im_start|>assistant" + chr(10) + "<think></think>" + chr(10) + chr(10)
+    dim prompt as string = this.buildAskPrompt(systemPrompt, userPrompt)
+    dim nTok as long = this.countPromptTokens(prompt)
+    if nTok < 0 then return false
 
-    dim maxT as long = len(prompt) + 256
-    if maxT < 4096 then maxT = 4096
-    dim toks as llama_token ptr = callocate(maxT * sizeof(llama_token))
+    dim toks as llama_token ptr = callocate(nTok * sizeof(llama_token))
     if toks = 0 then
         _err = "Out of memory allocating tokens"
         return false
     end if
-    dim nTok as long = llama_tokenize(_vocab, strptr(prompt), len(prompt), toks, maxT, true, true)
-    if nTok < 0 then
-        dim need as long = -nTok
+    dim nFilled as long = llama_tokenize(_vocab, strptr(prompt), len(prompt), toks, nTok, true, true)
+    if nFilled < 0 then
         deallocate(toks)
-        toks = callocate(need * sizeof(llama_token))
-        if toks = 0 then
-            _err = "Out of memory allocating tokens"
-            return false
-        end if
-        nTok = llama_tokenize(_vocab, strptr(prompt), len(prompt), toks, need, true, true)
-        if nTok < 0 then
-            deallocate(toks)
-            _err = "Tokenization failed"
-            return false
-        end if
+        _err = "Tokenization failed"
+        return false
     end if
+    nTok = nFilled
 
     '' Budget check: prompt + reply budget must fit the context.
     if nTok + maxTokens > _nCtx then

@@ -221,6 +221,16 @@ namespace llama_fb
             '' @return The embedding size, or 0 if no model is loaded.
             declare property embeddingSize() as long
 
+            '' Returns the number of tokens a text produces with this model's vocabulary.
+            ''
+            '' Uses the same tokenization flags as ask()/askStream() (special tokens added
+            '' and parsed). No token array is exposed. On failure, including an unloaded
+            '' model, returns -1 and sets lastError().
+            '' @param text Text to tokenize.
+            '' @param addSpecial When true, add special tokens during tokenization.
+            '' @return The token count, or -1 on failure.
+            declare function tokenCount(byref text as const string, byval addSpecial as boolean = true) as long
+
         private:
             '' Owned llama_model handle.
             _model as llama_model ptr
@@ -312,6 +322,18 @@ namespace llama_fb
             '' @return True on success (including a callback stop), false on failure.
             declare function askStream(byref systemPrompt as const string, byref userPrompt as const string, byref settings as const SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0, byref outText as string) as boolean
 
+            '' Returns the exact token count of the prompt ask() would build.
+            ''
+            '' Composes the same prompt as ask()/askStream() (system/user framing and the
+            '' empty think prefill) and tokenizes it with the same flags. Use this to
+            '' check promptTokenCount(sys, usr) + maxTokens <= context size before calling
+            '' ask(). On failure, including an uninitialized context, returns -1 and sets
+            '' lastError().
+            '' @param systemPrompt System instruction for the turn.
+            '' @param userPrompt User message for the turn.
+            '' @return The prompt token count, or -1 on failure.
+            declare function promptTokenCount(byref systemPrompt as const string, byref userPrompt as const string) as long
+
             '' Returns the last error message recorded by this context.
             '' @return The error string, or an empty string when no error is recorded.
             declare function lastError() as string
@@ -356,6 +378,21 @@ namespace llama_fb
             _nCtx as long
             '' Configured batch size.
             _nBatch as long
+
+            '' Builds the one-shot ChatML prompt used by ask()/askStream().
+            '' @param systemPrompt System instruction for the turn.
+            '' @param userPrompt User message for the turn.
+            '' @return The composed prompt string.
+            declare function buildAskPrompt(byref systemPrompt as const string, byref userPrompt as const string) as string
+
+            '' Tokenizes a prompt with the ask() flags and returns the token count.
+            ''
+            '' Uses the negative-return count contract: a first call measures, a second
+            '' call fills only when needed. On failure returns -1 and sets lastError().
+            '' No token array escapes to callers.
+            '' @param prompt Prompt text to tokenize.
+            '' @return The token count, or -1 on failure.
+            declare function countPromptTokens(byref prompt as const string) as long
 
             '' Decodes a prompt token array into the context KV cache.
             '' @param toks Token array to decode.
