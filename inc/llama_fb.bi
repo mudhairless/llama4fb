@@ -275,9 +275,12 @@ namespace llama_fb
             '' Generates a one-shot assistant reply for a system and user prompt.
             ''
             '' Clears KV/memory before each call. The prompt is formatted with ChatML
-            '' markers and an empty think block. On success returns true and writes the
-            '' reply to outText. On failure returns false, sets lastError(), and writes
-            '' any partial text produced before the failure to outText.
+            '' markers and an empty think block. The prompt token count plus maxTokens
+            '' must fit the context size; if not, the call fails, sets lastError() with
+            '' the prompt token count, maxTokens, and context size, and leaves outText
+            '' empty. On success returns true and writes the reply to outText. On
+            '' failure returns false, sets lastError(), and writes any partial text
+            '' produced before the failure to outText.
             '' @param systemPrompt System instruction for the turn.
             '' @param userPrompt User message for the turn.
             '' @param settings Sampling and grammar settings for generation.
@@ -290,10 +293,13 @@ namespace llama_fb
             '' Generates a one-shot assistant reply and streams pieces to a callback.
             ''
             '' Behaves like ask() but invokes onToken for each generated text piece.
-            '' Passing a null callback is equivalent to ask(). The callback returns true to
-            '' continue or false to stop generation; stopping is not an error and returns
-            '' true with the text accumulated so far in outText. On failure returns false,
-            '' sets lastError(), and writes any partial text produced before the failure to
+            '' Passing a null callback is equivalent to ask(). The prompt token count
+            '' plus maxTokens must fit the context size; if not, the call fails, sets
+            '' lastError() with the prompt token count, maxTokens, and context size,
+            '' and leaves outText empty. The callback returns true to continue or false
+            '' to stop generation; stopping is not an error and returns true with the
+            '' text accumulated so far in outText. On failure returns false, sets
+            '' lastError(), and writes any partial text produced before the failure to
             '' outText.
             '' @param systemPrompt System instruction for the turn.
             '' @param userPrompt User message for the turn.

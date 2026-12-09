@@ -444,30 +444,40 @@ end property
 
 private function LlamaContext.decodePrompt(byval toks as llama_token ptr, byval nTok as long) as boolean
     if nTok <= 0 then return true
-    dim batch as llama_batch = llama_batch_init(nTok, 0, 1)
-    dim tokArr as llama_token ptr = batch.token
-    dim posArr as llama_pos ptr = batch.pos
-    dim nseqArr as long ptr = batch.n_seq_id
-    dim seqArr as llama_seq_id ptr ptr = batch.seq_id
-    dim logArr as byte ptr = batch.logits
-    for i as integer = 0 to nTok - 1
-        tokArr[i] = toks[i]
-        if posArr <> 0 then posArr[i] = i
-        nseqArr[i] = 1
-        if seqArr <> 0 then
-            dim s as llama_seq_id ptr = seqArr[i]
-            if s <> 0 then *s = 0
+    '' Decode in chunks of _nBatch.
+    dim off as long = 0
+    while off < nTok
+        dim chunk as long = nTok - off
+        if chunk > _nBatch then chunk = _nBatch
+        dim batch as llama_batch = llama_batch_init(chunk, 0, 1)
+        dim tokArr as llama_token ptr = batch.token
+        dim posArr as llama_pos ptr = batch.pos
+        dim nseqArr as long ptr = batch.n_seq_id
+        dim seqArr as llama_seq_id ptr ptr = batch.seq_id
+        dim logArr as byte ptr = batch.logits
+        for i as long = 0 to chunk - 1
+            tokArr[i] = toks[off + i]
+            if posArr <> 0 then posArr[i] = off + i
+            nseqArr[i] = 1
+            if seqArr <> 0 then
+                dim s as llama_seq_id ptr = seqArr[i]
+                if s <> 0 then *s = 0
+            end if
+            logArr[i] = 0
+        next
+        '' We only need logits on the very last token of the whole prompt.
+        if (off + chunk) = nTok then
+            logArr[chunk - 1] = 1
         end if
-        logArr[i] = 0
-    next
-    logArr[nTok - 1] = 1
-    batch.n_tokens = nTok
-    dim rc as long = llama_decode(_ctx, batch)
-    llama_batch_free(batch)
-    if rc <> 0 then
-        _err = "llama_decode failed for prompt (rc=" + str(rc) + ")"
-        return false
-    end if
+        batch.n_tokens = chunk
+        dim rc as long = llama_decode(_ctx, batch)
+        llama_batch_free(batch)
+        if rc <> 0 then
+            _err = "llama_decode failed for prompt (rc=" + str(rc) + ")"
+            return false
+        end if
+        off += chunk
+    wend
     return true
 end function
 
@@ -515,6 +525,14 @@ public function LlamaContext.askStream(byref systemPrompt as const string, byref
             _err = "Tokenization failed"
             return false
         end if
+    end if
+
+    '' Budget check: prompt + reply budget must fit the context.
+    if nTok + maxTokens > _nCtx then
+        _err = "Prompt budget exceeded: prompt tokens (" + str(nTok) + ") + maxTokens (" + str(maxTokens) + ") > context size (" + str(_nCtx) + ")"
+        outText = ""
+        deallocate(toks)
+        return false
     end if
 
     if this.decodePrompt(toks, nTok) = false then
