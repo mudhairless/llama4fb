@@ -438,9 +438,12 @@ public function LlamaContext.init(byref m as LlamaModel, byval nCtx as long = 20
         llama_free(_ctx)
         _ctx = 0
     end if
-    _model = m.handle
-    _vocab = m.vocab
-    if _model = 0 then
+    '' A failed init must leave handle(), model(), and vocab() all null.
+    _model = 0
+    _vocab = 0
+    _tokensUsed = 0
+    _finish = FINISH_NONE
+    if m.handle = 0 then
         _err = "Model is not loaded"
         return false
     end if
@@ -452,17 +455,20 @@ public function LlamaContext.init(byref m as LlamaModel, byval nCtx as long = 20
         _err = "nBatch must be positive (got " + str(nBatch) + ")"
         return false
     end if
+    _model = m.handle
+    _vocab = m.vocab
     dim cparams as llama_context_params = llama_context_default_params()
     cparams.n_ctx = culng(nCtx)
     cparams.n_batch = culng(nBatch)
     _ctx = llama_init_from_model(_model, cparams)
     if _ctx = 0 then
+        _model = 0
+        _vocab = 0
         _err = "Failed to create llama_context"
         return false
     end if
     _nCtx = nCtx
     _nBatch = nBatch
-    _tokensUsed = 0
     _err = ""
     return true
 end function
@@ -567,6 +573,7 @@ end function
 public function LlamaContext.askStream(byref systemPrompt as const string, byref userPrompt as const string, byref settings as const SamplerSettings, byval maxTokens as long = 256, byval asciiOnly as boolean = false, byval onToken as TokenCallback = 0, byval userData as any ptr = 0, byref outText as string) as boolean
     outText = ""
     _finish = FINISH_NONE
+    _tokensUsed = 0
     if _ctx = 0 orelse _model = 0 orelse _vocab = 0 then
         _err = "Context is not initialized"
         return false
@@ -609,6 +616,9 @@ public function LlamaContext.askStream(byref systemPrompt as const string, byref
     end if
     deallocate(toks)
 
+    '' The prompt has been decoded: from here a failure reports the prompt count.
+    _tokensUsed = nTok
+
     dim smp as llama_sampler ptr = build_sampler_chain(_vocab, settings)
     if smp = 0 then
         _err = "Failed to create sampler chain"
@@ -619,7 +629,6 @@ public function LlamaContext.askStream(byref systemPrompt as const string, byref
     dim nCur as long = nTok
     dim nGen as long = 0
     dim reason as llama_fb.FinishReason = FINISH_NONE
-    _tokensUsed = nTok
 
     while nGen < maxTokens
         dim tok as llama_token = llama_sampler_sample(smp, _ctx, -1)
@@ -633,6 +642,17 @@ public function LlamaContext.askStream(byref systemPrompt as const string, byref
         dim stopNow as boolean = false
         dim stopSeq as boolean = false
         dim plen as long = llama_token_to_piece(_vocab, tok, pbuf, 512, 0, true)
+        if plen < 0 then
+            '' The piece does not fit the fixed buffer: allocate the required size.
+            dim need as long = -plen
+            deallocate(pbuf)
+            pbuf = callocate(need)
+            if pbuf <> 0 then
+                plen = llama_token_to_piece(_vocab, tok, pbuf, need, 0, true)
+            else
+                plen = 0
+            end if
+        end if
         if plen > 0 then
             dim piece as string = left(*pbuf, plen)
             if asciiOnly then piece = filter_ascii(piece)
@@ -648,7 +668,7 @@ public function LlamaContext.askStream(byref systemPrompt as const string, byref
                 if onToken(strptr(piece), userData) = false then stopNow = true
             end if
         end if
-        deallocate(pbuf)
+        if pbuf <> 0 then deallocate(pbuf)
         if stopSeq then
             nCur += 1
             nGen += 1
@@ -682,7 +702,7 @@ public function LlamaContext.askStream(byref systemPrompt as const string, byref
         if rc2 <> 0 then
             _err = "llama_decode failed during generation (rc=" + str(rc2) + ")"
             llama_sampler_free(smp)
-            _tokensUsed = nCur + 1
+            '' The prompt was decoded, so tokensUsed() reports the prompt count.
             outText = result
             return false
         end if
@@ -797,9 +817,10 @@ public function LlamaChat.init(byref m as LlamaModel, byref systemPrompt as cons
         llama_free(_ctx)
         _ctx = 0
     end if
-    _model = m.handle
-    _vocab = m.vocab
-    if _model = 0 then
+    '' A failed init must leave handle(), model(), and vocab() all null.
+    _model = 0
+    _vocab = 0
+    if m.handle = 0 then
         _err = "Model is not loaded"
         _status = CHAT_FAILED
         return false
@@ -819,11 +840,15 @@ public function LlamaChat.init(byref m as LlamaModel, byref systemPrompt as cons
         _status = CHAT_FAILED
         return false
     end if
+    _model = m.handle
+    _vocab = m.vocab
     dim cparams as llama_context_params = llama_context_default_params()
     cparams.n_ctx = culng(ctxSize)
     cparams.n_batch = culng(nBatch)
     _ctx = llama_init_from_model(_model, cparams)
     if _ctx = 0 then
+        _model = 0
+        _vocab = 0
         _err = "Failed to create chat context"
         _status = CHAT_FAILED
         return false
@@ -842,6 +867,10 @@ public function LlamaChat.init(byref m as LlamaModel, byref systemPrompt as cons
 
     '' Seed transcript with system message (not decoded until first say).
     if this.ensureMsgCap(1) = false then
+        llama_free(_ctx)
+        _ctx = 0
+        _model = 0
+        _vocab = 0
         _err = "Out of memory growing chat transcript"
         _status = CHAT_FAILED
         return false
@@ -1006,6 +1035,17 @@ private function LlamaChat.generate(byref settings as const SamplerSettings, byv
         dim stopNow as boolean = false
         dim stopSeq as boolean = false
         dim plen as long = llama_token_to_piece(_vocab, tok, pbuf, 512, 0, true)
+        if plen < 0 then
+            '' The piece does not fit the fixed buffer: allocate the required size.
+            dim need as long = -plen
+            deallocate(pbuf)
+            pbuf = callocate(need)
+            if pbuf <> 0 then
+                plen = llama_token_to_piece(_vocab, tok, pbuf, need, 0, true)
+            else
+                plen = 0
+            end if
+        end if
         if plen > 0 then
             dim piece as string = left(*pbuf, plen)
             if asciiOnly then piece = filter_ascii(piece)
@@ -1021,7 +1061,7 @@ private function LlamaChat.generate(byref settings as const SamplerSettings, byv
                 if onToken(strptr(piece), userData) = false then stopNow = true
             end if
         end if
-        deallocate(pbuf)
+        if pbuf <> 0 then deallocate(pbuf)
 
         dim b2 as llama_batch = llama_batch_init(1, 0, 1)
         dim t2 as llama_token ptr = b2.token
@@ -1123,18 +1163,14 @@ public function LlamaChat.generateAssistantReply(byref settings as const Sampler
             startIdx = 1
         end if
         for i as long = startIdx to _msgCount - 1
-            if _roles[i] <> "assistant" then
-                delta += format_chat_msg(_roles[i], _contents[i])
-            end if
+            delta += format_chat_msg(_roles[i], _contents[i])
         next
         delta += format_assistant_prefill()
     else
         '' Close previous assistant turn, then emit undecoded messages.
         delta += "<|im_end|>" + chr(10)
         for i as long = _decodedMsgCount to _msgCount - 1
-            if _roles[i] <> "assistant" then
-                delta += format_chat_msg(_roles[i], _contents[i])
-            end if
+            delta += format_chat_msg(_roles[i], _contents[i])
         next
         delta += format_assistant_prefill()
     end if
@@ -1232,18 +1268,51 @@ public function LlamaChat.loadSession(byref path as const string) as boolean
         _err = "Chat is not initialized"
         return false
     end if
-    dim cap as uinteger = culng(_nCtx)
+
+    '' Pre-read the session header so an oversized session is reported with the
+    '' specific fit error at any context size (the C loader rejects over-capacity
+    '' files before it reports the count).
+    dim f as integer = freefile()
+    if open(path, for binary, access read, as #f) = 0 then
+        dim magic as ulong
+        dim ver as ulong
+        dim fileCount as ulong
+        if lof(f) >= 12 then
+            get #f, , magic
+            get #f, , ver
+            get #f, , fileCount
+            close #f
+            if clng(fileCount) > _nCtx then
+                _err = "Session does not fit this chat context: session tokens=" + str(clng(fileCount)) + " ctx=" + str(_nCtx)
+                _status = CHAT_FAILED
+                return false
+            end if
+        else
+            close #f
+        end if
+    end if
+
+    '' Size the token buffer above the context size so an oversized session reaches
+    '' the explicit fit check below instead of failing inside llama_state_load_file.
+    dim cap as long = _nCtx + 1024
     if cap < 1024 then cap = 1024
-    dim toks as llama_token ptr = callocate(cap * sizeof(llama_token))
+    dim toks as llama_token ptr = callocate(culng(cap) * sizeof(llama_token))
     if toks = 0 then
         _err = "Out of memory loading session"
+        _status = CHAT_FAILED
         return false
     end if
     dim nCount as uinteger = 0
-    dim ok as bool = llama_state_load_file(_ctx, strptr(path), toks, cap, @nCount)
+    dim ok as bool = llama_state_load_file(_ctx, strptr(path), toks, culng(cap), @nCount)
     if ok = 0 then
+        dim savedCount as long = clng(nCount)
         deallocate(toks)
-        _err = "Failed to load session: " + path
+        if savedCount > _nCtx then
+            _err = "Session does not fit this chat context: session tokens=" + str(savedCount) + " ctx=" + str(_nCtx)
+        else
+            _err = "Failed to load session: " + path
+        end if
+        _status = CHAT_FAILED
         return false
     end if
 
@@ -1267,7 +1336,9 @@ public function LlamaChat.loadSession(byref path as const string) as boolean
     _nAllTok = clng(nCount)
     _nPast = clng(nCount)
     _sessionTokens = clng(nCount)
-    _decodedMsgCount = _msgCount  '' assume transcript matches what was saved
+    '' The transcript is treated as fully decoded after a successful load; the
+    '' caller is responsible for having rebuilt it to match the session.
+    _decodedMsgCount = _msgCount
     _status = CHAT_OK
     _err = ""
     deallocate(toks)
@@ -1692,28 +1763,33 @@ public destructor LlamaTools()
     _cap = 0
 end destructor
 
-private sub LlamaTools.ensureCap(byval need as long)
-    if need <= _cap then return
+private function LlamaTools.ensureCap(byval need as long) as boolean
+    if need <= _cap then return true
     dim newCap as long = _cap
     if newCap < 8 then newCap = 8
     while newCap < need
         newCap *= 2
     wend
     dim nd as LlamaToolDef ptr = new LlamaToolDef[newCap]
+    if nd = 0 then
+        _err = "Out of memory growing tool definitions"
+        return false
+    end if
     for i as long = 0 to _count - 1
         nd[i] = _defs[i]
     next
     if _defs <> 0 then delete[] _defs
     _defs = nd
     _cap = newCap
-end sub
+    return true
+end function
 
 public function LlamaTools.add(byref toolName as const string, byref description as const string, byref paramsJson as const string, byval handler as LlamaToolHandler, byval userData as any ptr = 0) as boolean
     if handler = 0 then
         _err = "Tool handler is null: " + toolName
         return false
     end if
-    this.ensureCap(_count + 1)
+    if this.ensureCap(_count + 1) = false then return false
     _defs[_count].name = toolName
     _defs[_count].description = description
     _defs[_count].paramsJson = paramsJson
@@ -1768,20 +1844,78 @@ public function LlamaTools.definitionsJson() as string
     '' delete[]s the buffer. So items must be allocated with new[] (not callocate),
     '' and the array must own it (no manual deallocate).
     dim items as json.JSONvalue ptr ptr = new json.JSONvalue ptr[_count]
+    if items = 0 then
+        _err = "Out of memory building tool definitions JSON"
+        return ""
+    end if
+    dim made as long = 0
+    dim obj as json.JSONobject ptr = 0
+    dim v as json.JSONvalue ptr = 0
+    dim ok as boolean = true
     for i as long = 0 to _count - 1
-        dim obj as json.JSONobject ptr = new json.JSONobject
-        obj->addChild("name", new json.JSONvalue(_defs[i].name))
-        obj->addChild("description", new json.JSONvalue(_defs[i].description))
+        obj = new json.JSONobject
+        if obj = 0 then
+            ok = false
+            exit for
+        end if
+        v = new json.JSONvalue(_defs[i].name)
+        if v = 0 then
+            ok = false
+            exit for
+        end if
+        obj->addChild("name", v)
+        v = new json.JSONvalue(_defs[i].description)
+        if v = 0 then
+            ok = false
+            exit for
+        end if
+        obj->addChild("description", v)
         dim pobj as json.JSONobject ptr = new json.JSONobject
+        if pobj = 0 then
+            ok = false
+            exit for
+        end if
         if len(_defs[i].paramsJson) > 0 then
             pobj->loadString(_defs[i].paramsJson)
         end if
-        obj->addChild("parameters", new json.JSONvalue(pobj))
-        items[i] = new json.JSONvalue(obj)
+        v = new json.JSONvalue(pobj)
+        if v = 0 then
+            delete pobj
+            ok = false
+            exit for
+        end if
+        obj->addChild("parameters", v)
+        v = new json.JSONvalue(obj)
+        if v = 0 then
+            ok = false
+            exit for
+        end if
+        items[i] = v
+        made += 1
+        obj = 0
+        v = 0
     next
+    if ok = false then
+        if obj <> 0 then delete obj
+        for j as long = 0 to made - 1
+            delete items[j]
+        next
+        delete[] items
+        _err = "Out of memory building tool definitions JSON"
+        return ""
+    end if
     dim arr as json.JSONarray ptr = new json.JSONarray(items, culng(_count))
+    if arr = 0 then
+        for j as long = 0 to _count - 1
+            delete items[j]
+        next
+        delete[] items
+        _err = "Out of memory building tool definitions JSON"
+        return ""
+    end if
     dim out as string = cast(string, *arr)
     delete arr
+    _err = ""
     return out
 end function
 

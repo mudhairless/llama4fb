@@ -314,8 +314,9 @@ namespace llama_fb
 
             '' Initializes this context from a loaded model.
             ''
-            '' Any previously owned context is freed first. On failure returns false and
-            '' sets lastError().
+            '' Any previously owned context is freed first. On failure returns false,
+            '' sets lastError(), and leaves handle(), model(), and vocab() null. Also
+            '' resets tokensUsed() and finishReason().
             '' @param model A loaded model to create the context from.
             '' @param nCtx Context size in tokens.
             '' @param nBatch Batch size used for prompt decoding.
@@ -379,15 +380,21 @@ namespace llama_fb
             '' @return The error string, or an empty string when no error is recorded.
             declare function lastError() as string
 
-            '' Returns the number of prompt tokens decoded for the last ask() call.
-            '' @return Prompt token count from the most recent generation.
+            '' Returns the total tokens the most recent ask() or askStream() call consumed.
+            ''
+            '' The total is prompt tokens plus generated tokens. It resets when a call
+            '' starts: a call that fails before decoding its prompt reports 0, and a call
+            '' that fails after decoding reports the prompt count. It never reports a
+            '' previous call's total.
+            '' @return Total token count from the most recent generation.
             declare function tokensUsed() as long
 
             '' Returns the reason the most recent ask() or askStream() call ended.
             ''
-            '' Resets to FINISH_NONE at the start of every ask()/askStream() call, so a
-            '' failed call leaves it at FINISH_NONE. After a successful call it reports
-            '' FINISH_EOS, FINISH_MAX_TOKENS, or FINISH_STOPPED.
+            '' Resets to FINISH_NONE at the start of every ask()/askStream() call and in
+            '' init(), so a failed call leaves it at FINISH_NONE. After a successful call
+            '' it reports FINISH_EOS, FINISH_MAX_TOKENS, FINISH_STOPPED, or
+            '' FINISH_STOP_SEQUENCE.
             '' @return The finish reason for the most recent call.
             declare function finishReason() as llama_fb.FinishReason
 
@@ -499,7 +506,8 @@ namespace llama_fb
             ''
             '' Creates the llama_context, stores the system prompt, and seeds the
             '' transcript with a system message. The system message is not decoded until
-            '' the first generation. On failure returns false and sets lastError().
+            '' the first generation. On failure returns false, sets lastError(), and
+            '' leaves handle(), model(), and vocab() null.
             '' @param model A loaded model to create the chat context from.
             '' @param systemPrompt System instruction that anchors the conversation.
             '' @param ctxSize Context size in tokens.
@@ -591,8 +599,13 @@ namespace llama_fb
             '' session. Reconstruct the chat with the same system prompt and model before
             '' calling loadSession(). The restored token count is validated against the
             '' chat's context size; if the session does not fit, the load fails with a
-            '' specific lastError() and chat state is left unchanged. On failure returns
-            '' false and sets lastError().
+            '' specific lastError() naming both counts.
+            ''
+            '' A failed load is terminal: the chat is left CHAT_FAILED and must be
+            '' re-initialized or successfully loaded before use. A successful load sets
+            '' CHAT_OK (clearing a prior failed state) and treats the current transcript
+            '' as fully decoded, so the caller is responsible for having rebuilt it to
+            '' match the session. On failure returns false and sets lastError().
             '' @param path Session file path to load.
             '' @return True on success, false on failure.
             declare function loadSession(byref path as const string) as boolean
@@ -1020,7 +1033,7 @@ namespace llama_fb
             '' Registers a tool definition and handler.
             ''
             '' On failure returns false and sets lastError() (for example when handler
-            '' is null).
+            '' is null or storage cannot be grown).
             '' @param toolName Tool name the model will call.
             '' @param description Human-readable description of the tool.
             '' @param paramsJson JSON schema object string for the tool parameters.
@@ -1041,7 +1054,8 @@ namespace llama_fb
             ''
             '' The array is suitable for prompt injection. Each entry contains the tool
             '' name, description, and parameters schema object.
-            '' @return A JSON array string, or "[]" when no tools are registered.
+            '' @return A JSON array string, "[]" when no tools are registered, or an empty
+            '' string with lastError() set when the JSON cannot be built.
             declare function definitionsJson() as string
 
             '' Builds the prompt section that describes the registered tools to the model.
@@ -1114,7 +1128,8 @@ namespace llama_fb
 
             '' Ensures the tool definition array can hold the requested number of tools.
             '' @param need Required tool capacity.
-            declare sub ensureCap(byval need as long)
+            '' @return True on success, false when capacity could not be ensured.
+            declare function ensureCap(byval need as long) as boolean
 
             '' Non-copyable: owns the tool definitions array.
             declare constructor(byref as const LlamaTools)
