@@ -1937,66 +1937,88 @@ public function LlamaTools.systemPromptSection() as string
 end function
 
 private function is_json_number(byref s as const string) as boolean
-    dim n as integer = len(s)
-    if n = 0 then return false
+    var ctoken = trim(s)
+    var tokLen = len(ctoken)
 
-    dim i as integer = 1
-    dim c as integer = asc(mid(s, i, 1))
-    if c = 45 then
-        i += 1
-        if i > n then return false
-        c = asc(mid(s, i, 1))
-    end if
-
-    if c = 48 then
-        i += 1
-    elseif c >= 49 and c <= 57 then
-        i += 1
-        while i <= n
-            c = asc(mid(s, i, 1))
-            if c < 48 orelse c > 57 then exit while
-            i += 1
-        wend
-    else
-        return false
-    end if
-
-    if i <= n then
-        c = asc(mid(s, i, 1))
-        if c = 46 then
-            i += 1
-            if i > n then return false
-            c = asc(mid(s, i, 1))
-            if c < 48 orelse c > 57 then return false
-            while i <= n
-                c = asc(mid(s, i, 1))
-                if c < 48 orelse c > 57 then exit while
-                i += 1
-            wend
-        end if
-    end if
-
-    if i <= n then
-        c = asc(mid(s, i, 1))
-        if c = 101 orelse c = 69 then
-            i += 1
-            if i > n then return false
-            c = asc(mid(s, i, 1))
-            if c = 43 orelse c = 45 then
-                i += 1
-                if i > n then return false
-                c = asc(mid(s, i, 1))
+    if (tokLen > 0) then
+        var curTokN = 1
+        var curToken = ctoken[curTokN - 1]
+        if (curToken = 45 /' - '/) then
+            curTokN += 1
+            if (curTokN > tokLen) then
+                return false
             end if
-            if c < 48 orelse c > 57 then return false
-            while i <= n
-                c = asc(mid(s, i, 1))
-                if c < 48 orelse c > 57 then exit while
-                i += 1
+            curToken = ctoken[curTokN - 1]
+        end if
+
+        if (curToken = 48 /' 0 '/) then
+            curTokN += 1
+        elseif (curToken >= 49 /' 1 '/ and curToken <= 57 /' 9 '/) then
+            curTokN += 1
+            while (curTokN <= tokLen)
+                curToken = ctoken[curTokN - 1]
+                if (curToken < 48 /' 0 '/ orelse curToken > 57 /' 9 '/) then
+                    exit while
+                end if
+                curTokN += 1
             wend
+        else
+            return false
+        end if
+
+        if (curTokN <= tokLen) then
+            curToken = ctoken[curTokN - 1]
+            if (curToken = 46 /' . '/) then
+                curTokN += 1
+                if (curTokN > tokLen) then
+                    return false
+                end if
+                curToken = ctoken[curTokN - 1]
+                if (curToken < 48 /' 0 '/ orelse curToken > 57 /' 9 '/) then
+                    return false
+                end if
+                while (curTokN <= tokLen)
+                    curToken = ctoken[curTokN - 1]
+                    if (curToken < 48 /' 0 '/ orelse curToken > 57 /' 9 '/) then
+                        exit while
+                    end if
+                    curTokN += 1
+                wend
+            end if
+        end if
+
+        if (curTokN <= tokLen) then
+            curToken = ctoken[curTokN - 1]
+            if (curToken = 101 /' e '/ orelse curToken = 69 /' E '/) then
+                curTokN += 1
+                if (curTokN > tokLen) then
+                    return false
+                end if
+                curToken = ctoken[curTokN - 1]
+                if (curToken = 43 /' + '/ orelse curToken = 45 /' - '/) then
+                    curTokN += 1
+                    if (curTokN > tokLen) then
+                        return false
+                    end if
+                    curToken = ctoken[curTokN - 1]
+                end if
+                if (curToken < 48 /' 0 '/ orelse curToken > 57 /' 9 '/) then
+                    return false
+                end if
+                while (curTokN <= tokLen)
+                    curToken = ctoken[curTokN - 1]
+                    if (curToken < 48 /' 0 '/ orelse curToken > 57 /' 9 '/) then
+                        exit while
+                    end if
+                    curTokN += 1
+                wend
+            end if
+        end if
+        if (curTokN > tokLen) then
+            return true
         end if
     end if
-
-    return (i = n + 1)
+    return false
 end function
 
 public function LlamaTools.parseToolCall(byref modelOutput as const string) as LlamaToolCall
@@ -2094,7 +2116,7 @@ public function LlamaTools.parseToolCall(byref modelOutput as const string) as L
         '' try to parse from bracePos to end
         dim candidate as string = mid(text, bracePos)
         dim obj as json.JSONobject ptr = new json.JSONobject
-        dim p as json.JSONobject ptr = obj->loadString(candidate)
+        dim p as json.JSONobject ptr = obj->loadString(candidate, false)
         if p <> 0 then
             dim nameVal as json.JSONvalue ptr = 0
             if obj->hasChild("name") then
